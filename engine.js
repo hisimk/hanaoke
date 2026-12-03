@@ -1088,8 +1088,9 @@ const Hana = (() => {
     ictus.sort((a, b) => a.t - b.t);
     // 鼻歌の各音の高さ：歌い手の基準の高さ（gT）にそろえ、途中のゆっくりしたずれ（drift）も戻す。
     // 補正が50より上なら、さらに直した音へ近づける。これで楽団と鼻歌の音がぶつからない
-    const gT = median(notes.map(x => x.tune || 0)), kk = clamp((amount - 0.5) * 2, 0, 1);
+    const gT = arrange.noTune ? 0 : median(notes.map(x => x.tune || 0)), kk = clamp((amount - 0.5) * 2, 0, 1);
     const humSeg = amount > 0.02 ? notes.map(x => {
+      if (arrange.noTune) return { src: Math.max(0, x.t0 - 0.03), dur: x.d0 + 0.06, at: x.t - 0.03, rate: Math.pow(2, (x.m - x.pf) * kk / 12) };   // 以前の方式（比べる用）
       const sung = (x.pf0 ?? x.pf) + (x.tune || 0), want = x.pf + kk * (x.m - x.pf) + gT;
       return { src: Math.max(0, x.t0 - 0.03), dur: x.d0 + 0.06, at: x.t - 0.03, rate: Math.pow(2, clamp(want - sung, -3, 3) / 12) };
     }) : null;
@@ -1531,7 +1532,7 @@ const Hana = (() => {
     //   （楽譜らしさのモデルを入れると採譜の精度が大きく上がり、特にリズムの制約が効くという研究：西鍬ら ISMIR 2017）
     const raw = notes.map(x => tob(x.t));
     // クリックを聞きながら歌った場合は、歌ったタイミングをより信じる（よくあるリズムへ寄せる力を弱める）
-    const RC = notate.cfg || (grid ? { sig: 0.2, wPos: 0.6, wIoi: 1 } : { sig: 0.2, wPos: 1, wIoi: 2 });
+    const RC = notate.cfg || Object.assign(grid ? { sig: 0.2, wPos: 0.6, wIoi: 1 } : { sig: 0.2, wPos: 1, wIoi: 2 }, notate.ioi != null ? { wIoi: notate.ioi, wPos: notate.ioi / 2 } : {});   // 調整パネルから変えられる
     const FR = [[0, 0, 1], [0.5, 0.15, 2], [0.25, 0.45, 4], [0.75, 0.45, 4], [1 / 3, 0.6, 3], [2 / 3, 0.6, 3]];   // [拍の中の位置, 不自然さ, 分割]
     const IOI = [[1, 0], [0.5, 0.05], [2, 0.12], [1.5, 0.2], [0.25, 0.3], [3, 0.25], [4, 0.3], [0.75, 0.45], [2.5, 0.45], [1 / 3, 0.45], [2 / 3, 0.55], [3.5, 0.6], [1.25, 0.7], [1.75, 0.7]];
     const ioiCost = d => { let best = 1.0; IOI.forEach(([v, c]) => { if (Math.abs(d - v) < 1e-6) best = c; }); return d > 4 ? 0.3 : best; };
@@ -1610,7 +1611,7 @@ const Hana = (() => {
       const s = q[i].pos - start;
       const nextS = i < notes.length - 1 ? q[i + 1].pos - start : Infinity;
       let e = Math.round((tob(x.t + x.d) - start) * 4) / 4;
-      if (nextS - e < (grid ? 0.75 : 1.5)) e = nextS;         // 次の音まで1.5拍未満のすき間は詰める（息つぎで短く歌っても、楽譜ではつながった音）。クリックありなら休みは意図とみなし、0.75拍未満だけ詰める
+      if (nextS - e < (notate.gap ?? (grid ? 0.75 : 1.5))) e = nextS;         // 次の音まで1.5拍未満のすき間は詰める（息つぎで短く歌っても、楽譜ではつながった音）。クリックありなら休みは意図とみなし、0.75拍未満だけ詰める
       e = Math.min(e, nextS); if (e <= s) e = s + Math.min(0.25, nextS - s);
       return { s, e, div: q[i].div };
     });
