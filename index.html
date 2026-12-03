@@ -121,7 +121,7 @@ input[type=range]{width:100%;accent-color:var(--nose2);height:28px;margin:0}
 <main id="stage">
   <header id="brand">鼻カラ交響曲<small>〜鼻歌、大げさにします〜</small></header>
   <div id="percInfo" class="hidden"></div>
-  <div id="bubble" role="status" aria-live="polite">テーマと拍子とテンポを決めて、鼻歌をどうぞ。<small>カチ、カチ、の2回のあとに歌い始めます（イヤホンだとクリックが録音に入りません）</small></div>
+  <div id="bubble" role="status" aria-live="polite">テーマと拍子とテンポを決めて、鼻歌をどうぞ。<small>2小節ぶんのカウントのあとに歌い始めます（イヤホンだとクリックが録音に入りません）</small></div>
   <svg id="cond" viewBox="0 0 320 340" aria-label="鼻の指揮者">
     <!-- 指揮台 -->
     <path class="ink" d="M70 330 H250"/>
@@ -305,18 +305,19 @@ $('rec').onclick = async () => {
     if (await startMic('hum', 40000, handleAudio)) say('♪ 聴いてます…', '目を閉じて、鼻で味わっています（最長40秒）');
     return;
   }
-  // クリックあり：録音が始まったら「カチ、カチ」の2回の後が1拍目。クリックは録音中ずっと鳴らす
-  const ok = await startMic('hum', 42000, handleAudio, recT0 => {
-    const c = ctx(), spb = 60 / S.click.bpm, first = c.currentTime + 0.35, bpb = S.meter || 4;
-    S.pendingGrid = { bpm: S.click.bpm, bpb, down: first + 2 * spb, recT0 };
-    metroRun({ start: first, i0: -2, onClick: i => {
+  // クリックあり：録音が始まったら、2小節ぶん空打ちしてから1拍目。クリックは録音中ずっと鳴らす
+  const bpb0 = S.meter || 4, nCount = 2 * bpb0;
+  const ok = await startMic('hum', 42000 + Math.round(nCount * 60000 / S.click.bpm), handleAudio, recT0 => {
+    const c = ctx(), spb = 60 / S.click.bpm, first = c.currentTime + 0.35, bpb = bpb0;
+    S.pendingGrid = { bpm: S.click.bpm, bpb, down: first + nCount * spb, recT0 };
+    metroRun({ start: first, i0: -nCount, onClick: i => {
       if (S.mode !== 'recording') return;
-      if (i === -2) sayCount('2', 'カチ、カチ、の後に歌い始めます');
-      else if (i === -1) sayCount('1', 'カチ、カチ、の後に歌い始めます');
+      if (i < 0) { const k = i + nCount, bar = Math.floor(k / bpb) + 1, beat = k % bpb + 1;
+        sayCount(String(beat), bar === 1 ? 'カウント 1小節目（もう1小節あります）' : 'カウント 2小節目。この後に歌い始めます'); }
       else if (i === 0) say('♪ どうぞ！', 'クリックに合わせて歌ってください（最長40秒）');
     } });
   });
-  if (ok) { $('tempoRow').classList.add('locked'); say('準備…', 'カチ、カチ、の後に歌い始めます'); }
+  if (ok) { $('tempoRow').classList.add('locked'); say('準備…', '2小節ぶんのカウントの後に歌い始めます'); }
 };
 $('percBtn').onclick = async () => {
   if (S.mode === 'recording') return stopRec();
@@ -495,7 +496,7 @@ function metroRun(o) {
   const tick = () => {
     if (!M) return;
     while (M.t < c.currentTime + 0.12) {
-      const bpb = S.meter || 4, acc = M.i >= 0 && M.i % bpb === 0;
+      const bpb = S.meter || 4, acc = ((M.i % bpb) + bpb) % bpb === 0;     // 小節の頭は高い音（カウント中も）
       clickSound(c, M.t, acc);
       const i = M.i, t = M.t, cb = M.onClick;
       if (cb) setTimeout(() => cb(i, t), Math.max(0, (t - c.currentTime) * 1000));
@@ -519,7 +520,7 @@ $('bpm').addEventListener('input', () => { S.click.bpm = +$('bpm').value; showTe
 $('bpm').addEventListener('change', saveClick);
 $('clickSw').addEventListener('change', () => {
   S.click.on = $('clickSw').checked; showTempo(); saveClick();
-  if (S.click.on) { preview(); if (S.mode === 'idle') say('クリックあり', 'カチ、カチ、の2回のあとに歌い始めます'); }
+  if (S.click.on) { preview(); if (S.mode === 'idle') say('クリックあり', '2小節ぶんのカウントのあとに歌い始めます'); }
   else { metroStop(); if (S.mode === 'idle') say('クリックなし', '自由なテンポで歌えます。拍は歌から読み取ります'); }
 });
 showTempo();
