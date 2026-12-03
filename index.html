@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>鼻歌、大げさにします。</title>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=Noto+Music&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: まじめな顔で、全力でふざける。演奏会のプログラムのような品と、鼻のおかしみ。
+IDEA: 指揮台に立つ「鼻の指揮者」。あなたの鼻歌を本気で大げさに指揮する。
+PICTURE: 白い舞台に墨一色の鼻の指揮者、鼻先だけ桃色。上に一本の五線。
+COLOUR and TYPE: 白／墨／鼻の桃色1色。丸ゴシック Zen Maru Gothic、楽譜記号は Noto Music。
+LAYOUT: 上に楽譜の帯、中央に指揮者とふきだし、下に操作。スマホ縦で一画面。
+*/
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141414);--ink:light-dark(#1b1b1b,#f2f2f2);--sub:light-dark(#6d6d6d,#a8a8a8);
+--line:light-dark(#e6e6e6,#2c2c2c);--nose:#ff7a85;--nose2:#e85a68;--card:light-dark(#f6f6f6,#1e1e1e);--skin:light-dark(#fff,#1b1b1b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:500 16px/1.45 "Zen Maru Gothic",system-ui,sans-serif;overflow:hidden;
+  display:grid;grid-template-rows:minmax(0,1fr) auto;height:100vh;height:100dvh}
+button{font:inherit;font-weight:700;color:inherit;background:none;border:2px solid var(--ink);border-radius:99px;padding:8px 16px;min-height:44px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid var(--nose);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+
+/* 楽譜の帯（スマホでは縮小して表示） */
+#scoreWrap{border-bottom:2px solid var(--ink);overflow-x:auto;overflow-y:hidden;height:calc(128px + env(safe-area-inset-top));color:var(--ink);position:relative;padding-top:env(safe-area-inset-top);scrollbar-width:none}
+#scoreWrap::-webkit-scrollbar{display:none}
+#score{display:block;height:126px}
+#score svg{display:block}
+#scoreEmpty{position:absolute;inset:0;display:grid;place-items:center;color:var(--sub);font-size:13px;padding-top:14px}
+.title{position:absolute;left:14px;top:calc(8px + env(safe-area-inset-top));font-weight:900;font-size:13px;letter-spacing:.04em;pointer-events:none}
+
+/* 舞台：残りの高さに合わせて指揮者が伸び縮みする */
+#stage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(44px + env(safe-area-inset-top)) 14px 0;min-height:0;overflow:hidden}
+#brand{position:absolute;top:calc(10px + env(safe-area-inset-top));left:16px;font-weight:900;font-size:15px;letter-spacing:.04em;line-height:1.2}
+#brand small{display:block;font-weight:700;font-size:11px;color:var(--sub);letter-spacing:0}
+#bubble{position:relative;flex:none;max-width:min(420px,94%);background:var(--card);border-radius:16px;padding:9px 14px;font-weight:700;font-size:15px;line-height:1.4;text-align:center;margin-bottom:2px;z-index:2}
+#bubble.invisible{visibility:hidden}
+#bubble::after{content:"";position:absolute;left:50%;bottom:-8px;width:16px;height:16px;background:var(--card);transform:translateX(-50%) rotate(45deg);border-radius:3px}
+#bubble small{display:block;font-weight:500;color:var(--sub);font-size:12.5px;margin-top:2px}
+#cond{flex:1 1 auto;min-height:0;height:100%;max-height:340px;width:100%;display:block}
+#percInfo{position:absolute;top:calc(52px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:3;font-size:12.5px;font-weight:700;background:var(--bg);border:2px solid var(--ink);border-radius:99px;padding:2px 4px 2px 12px;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
+#percInfo .link{font-size:12px;min-height:28px;padding:2px 8px}
+.ink{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.fill{fill:var(--ink)}
+.skin{fill:var(--skin);stroke:var(--ink);stroke-width:4}
+
+/* 操作 */
+#panel{position:relative;padding:8px 12px calc(10px + env(safe-area-inset-bottom));border-top:2px solid var(--ink);display:grid;gap:8px;max-width:560px;width:100%;margin:0 auto}
+.strip{display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none;justify-content:safe center;padding:1px}
+.strip::-webkit-scrollbar{display:none}
+.chip{border-width:2px;padding:5px 13px;min-height:36px;font-size:14px;white-space:nowrap;flex:none}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chip.locked{border-style:dashed}
+.seg{display:flex;flex:none;border:2px solid var(--ink);border-radius:99px;overflow:hidden}
+.seg button{border:none;border-radius:0;min-height:34px;padding:4px 11px;font-size:13px;white-space:nowrap}
+.seg button+button{border-left:2px solid var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#mainRow{display:flex;align-items:center;justify-content:center;gap:14px}
+.round{width:56px;height:56px;border-radius:50%;padding:0;display:grid;place-items:center;align-content:center;font-size:20px;line-height:1;flex:none}
+.round small{font-size:11px;font-weight:700;margin-top:3px}
+#rec{width:76px;height:76px;border-radius:50%;border:none;background:var(--nose);color:#fff;font-size:15px;white-space:nowrap;padding:0;box-shadow:0 5px 0 var(--nose2);display:grid;place-items:center;line-height:1.2;flex:none}
+#rec.on{animation:pulse 1s infinite;background:var(--nose2);box-shadow:0 3px 0 #b8404c}
+/* 曲ができたら：主役は ▶ 演奏。歌うボタンは小さく */
+#mainRow:has(#playRow:not(.hidden)) #rec{width:56px;height:56px;font-size:12px;box-shadow:0 4px 0 var(--nose2)}
+#play{background:var(--ink);color:var(--bg);min-width:132px;min-height:56px;font-size:17px;border-radius:99px}
+@keyframes pulse{50%{transform:scale(.94)}}
+.link{border:none;text-decoration:underline;font-weight:700;color:var(--sub);padding:6px}
+.knob{display:grid;grid-template-columns:auto auto minmax(0,1fr) 2.6em;gap:8px;align-items:center;font-size:14px}
+.kl{font-weight:700;margin-left:4px}
+input[type=range]{width:100%;accent-color:var(--nose2);height:28px;margin:0}
+.switch{display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;border:2px solid var(--ink);border-radius:99px;padding:4px 6px 4px 12px;min-height:40px;font-size:14px}
+.switch i{width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;transition:background .2s}
+.switch i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:left .2s}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.switch input:checked+i{background:var(--nose)}
+.switch input:checked+i::after{left:21px}
+.hidden{display:none!important}
+#prog{position:absolute;left:0;right:0;top:-2px;height:4px;background:var(--line);overflow:hidden}
+#prog b{display:block;height:100%;width:0;background:var(--nose);transition:width .2s}
+.note{font-size:12px;color:var(--sub);text-align:center;margin:6px 0 0}
+#percBtn.on{animation:pulse 1s infinite;background:var(--ink);color:var(--bg)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
+
+/* テンポとクリック */
+.tempo{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+.switch.sm{min-height:36px;font-size:13px;padding:3px 5px 3px 11px}
+#bpmOut{display:grid;justify-items:center;line-height:1;min-width:3.2em}
+#bpmOut b{font-size:20px;font-variant-numeric:tabular-nums}
+#bpmOut small{font-size:10px;color:var(--sub);font-weight:700;margin-top:2px}
+.tempo.off #bpm,.tempo.off #bpmOut{opacity:.35}
+.tempo.locked{pointer-events:none;opacity:.5}
+#bpm{accent-color:var(--ink)}
+#bubble .count{display:block;font-size:44px;font-weight:900;line-height:1;color:var(--nose2)}
+
+/* そのほか（下から出るシート） */
+#sheet{position:fixed;inset:0;z-index:20;background:#0006;display:flex;align-items:flex-end;justify-content:center}
+.sheetIn{background:var(--bg);width:100%;max-width:560px;border-radius:20px 20px 0 0;border:2px solid var(--ink);border-bottom:none;padding:12px 16px calc(18px + env(safe-area-inset-bottom));max-height:85dvh;overflow:auto}
+.sheetHead{display:flex;justify-content:space-between;align-items:center}
+.sheetIn h3{font-size:13px;color:var(--sub);margin:12px 0 6px;text-align:center}
+#calRow button{min-width:60px}
+#calRow button.done{background:var(--ink);color:var(--bg)}
+
+/* 低い画面（iPhone SE など）：さらに詰める */
+@media (max-height:700px){
+  #bubble{font-size:14px;padding:7px 12px} #bubble small{font-size:12px}
+  #panel{gap:6px;padding-top:6px} #rec{width:66px;height:66px} .round{width:50px;height:50px}
+}
+@media(prefers-reduced-motion:reduce){#rec.on,#percBtn.on{animation:none}}
+</style>
+</head>
+<body>
+<div id="scoreWrap" class="hidden" aria-label="楽譜">
+  <div class="title">鼻歌、大げさにします。</div>
+  <div id="score"></div>
+  <div id="scoreEmpty">ここに、あなたの鼻歌の楽譜が出ます</div>
+</div>
+
+<main id="stage">
+  <header id="brand">鼻カラ交響曲<small>〜鼻歌、大げさにします〜</small></header>
+  <div id="percInfo" class="hidden"></div>
+  <div id="bubble" role="status" aria-live="polite">テーマと拍子とテンポを決めて、鼻歌をどうぞ。<small>カチ、カチ、の2回のあとに歌い始めます（イヤホンだとクリックが録音に入りません）</small></div>
+  <svg id="cond" viewBox="0 0 320 340" aria-label="鼻の指揮者">
+    <!-- 指揮台 -->
+    <path class="ink" d="M70 330 H250"/>
+    <rect x="96" y="300" width="128" height="28" rx="4" class="skin"/>
+    <g id="body">
+      <!-- 燕尾服 -->
+      <path d="M118 210 Q160 196 202 210 L214 300 H106 Z" class="fill"/>
+      <path d="M160 212 L146 240 L160 300 L174 240 Z" fill="var(--skin)"/>
+      <path d="M150 216 L160 224 L170 216 L170 230 L160 224 L150 230 Z" fill="var(--nose)" stroke="var(--ink)" stroke-width="2"/>
+      <!-- 左腕（表情担当） -->
+      <g id="armL" transform="rotate(0 124 222)">
+        <path class="ink" d="M124 222 Q96 246 92 270" style="stroke-width:14"/>
+        <circle cx="92" cy="272" r="9" class="skin"/>
+      </g>
+      <!-- 右腕と指揮棒 -->
+      <g id="armR" transform="rotate(0 196 222)">
+        <path class="ink" d="M196 222 Q226 240 232 262" style="stroke-width:14"/>
+        <circle cx="233" cy="264" r="9" class="skin"/>
+        <path class="ink" d="M236 260 L290 214" style="stroke-width:3"/>
+        <circle cx="290" cy="214" r="3" fill="var(--ink)"/>
+      </g>
+      <!-- 顔＝鼻 -->
+      <g id="head">
+        <path id="noseShape" class="skin" d="M160 30 C146 30 140 46 138 70 C135 104 118 128 108 152 C98 176 112 204 140 204 C148 204 154 200 160 198 C166 200 172 204 180 204 C208 204 222 176 212 152 C202 128 185 104 182 70 C180 46 174 30 160 30 Z"/>
+        <!-- 鼻すじのハイライト -->
+        <path d="M158 52 C156 80 152 110 150 128" stroke="var(--line)" stroke-width="6" stroke-linecap="round" fill="none"/>
+        <!-- 鼻先（桃色） -->
+        <ellipse cx="160" cy="168" rx="26" ry="20" fill="var(--nose)" opacity=".9"/>
+        <!-- 小鼻 -->
+        <g id="alaL" transform-origin="128 182"><path class="skin" d="M112 170 C104 182 112 200 130 200 C140 200 144 192 142 184" style="fill:var(--skin)"/></g>
+        <g id="alaR" transform-origin="192 182"><path class="skin" d="M208 170 C216 182 208 200 190 200 C180 200 176 192 178 184" style="fill:var(--skin)"/></g>
+        <ellipse id="nosL" cx="146" cy="192" rx="7" ry="4.5" class="fill"/>
+        <ellipse id="nosR" cx="174" cy="192" rx="7" ry="4.5" class="fill"/>
+        <!-- 目と眉 -->
+        <g id="eyesOpen"><circle cx="150" cy="78" r="5" class="fill"/><circle cx="170" cy="78" r="5" class="fill"/></g>
+        <g id="eyesShut" class="hidden"><path class="ink" d="M144 79 Q150 84 156 79"/><path class="ink" d="M164 79 Q170 84 176 79"/></g>
+        <path id="browL" class="ink" d="M141 64 Q149 58 156 62"/>
+        <path id="browR" class="ink" d="M164 62 Q171 58 179 64"/>
+        <!-- 指揮者らしい白い髪 -->
+        <path class="ink" d="M146 34 Q136 18 124 26 M160 30 Q160 10 150 8 M174 34 Q186 16 198 26" style="stroke-width:3"/>
+      </g>
+    </g>
+  </svg>
+</main>
+
+<section id="panel">
+  <div id="prog" class="hidden"><b></b></div>
+  <div class="strip" id="themeRow" role="group" aria-label="テーマ">
+    <button class="chip" data-theme="sodai" aria-pressed="true">壮大</button>
+    <button class="chip" data-theme="chip" aria-pressed="false">ピコピコ</button>
+    <button class="chip locked" disabled>戦闘 🔒</button>
+    <button class="chip locked" disabled>感動 🔒</button>
+    <button class="chip locked" disabled>ホラー 🔒</button>
+  </div>
+  <div class="strip">
+    <div id="meterRow" class="seg" role="group" aria-label="拍子">
+      <button data-meter="0" aria-pressed="true" aria-label="拍子おまかせ">おまかせ</button>
+      <button data-meter="4" aria-pressed="false" aria-label="4拍子">4拍子</button>
+      <button data-meter="3" aria-pressed="false" aria-label="3拍子">3拍子</button>
+      <button data-meter="2" aria-pressed="false" aria-label="2拍子">2拍子</button>
+    </div>
+    <div id="modeRow" class="hidden"><button id="modeBtn" class="chip" aria-label="長調と短調を切り替える">長調 ⇄</button></div>
+    <span id="keyName" class="hidden"></span>
+  </div>
+
+  <div id="tempoRow" class="tempo">
+    <label class="switch sm"><span>クリック</span><input id="clickSw" type="checkbox" checked><i></i></label>
+    <input id="bpm" type="range" min="60" max="180" step="1" value="100" aria-label="テンポ（1分間の拍の数）">
+    <output id="bpmOut" for="bpm"><b>100</b><small>テンポ</small></output>
+  </div>
+
+  <div id="mainRow">
+    <button id="percBtn" class="round" aria-label="ボイパを録音">🥁<small>ボイパ</small></button>
+    <button id="rec" aria-label="録音">● 歌う</button>
+    <div id="playRow" class="hidden"><button id="play">▶ 演奏</button></div>
+    <button id="moreBtn" class="round" aria-label="そのほか（ファイル・書き出し）" aria-expanded="false">⋯<small>ほか</small></button>
+  </div>
+
+  <div id="knobRow" class="knob hidden">
+    <label class="switch"><span>鼻歌</span><input id="humSw" type="checkbox" checked><i></i></label>
+    <span class="kl">補正</span><input id="tune" type="range" min="0" max="100" value="50" aria-label="補正（音程とリズム）"><output id="tuneOut">50</output>
+  </div>
+</section>
+
+<div id="sheet" class="hidden" role="dialog" aria-label="そのほかの操作">
+  <div class="sheetIn">
+    <div class="sheetHead"><b>そのほか</b><button id="sheetClose" class="link" aria-label="閉じる">閉じる</button></div>
+    <h3>録音ファイルから</h3>
+    <div class="row">
+      <button id="pickBtn" class="chip">鼻歌の録音を選ぶ</button><input id="file" type="file" accept="audio/*,.m4a,.mp3,.wav" class="hidden">
+      <button id="percPick" class="chip">ボイパの録音を選ぶ</button><input id="percFile" type="file" accept="audio/*,.m4a,.mp3,.wav" class="hidden">
+    </div>
+    <div id="exportBox" class="hidden">
+      <h3>書き出す</h3>
+      <div class="row">
+        <button class="chip" data-x="wav">演奏の音声</button>
+        <button class="chip" data-x="xml">楽譜 MusicXML</button>
+        <button class="chip" data-x="mid">MIDI</button>
+      </div>
+      <p class="note">MusicXML は MuseScore などの楽譜ソフトで開けます。</p>
+    </div>
+    <div id="calBox">
+      <h3>ボイパを覚えさせる（任意）</h3>
+      <div id="calRow" class="row">
+        <button class="chip" data-cal="kick">ドン</button><button class="chip" data-cal="snare">パン</button><button class="chip" data-cal="hat">ツ</button><button class="chip" data-cal="open">シャー</button>
+      </div>
+      <p class="note" id="calMsg">ボタンを押して、その音を3回どうぞ（3秒）。覚えさせると聞き分けが正確になります。<button id="calClear" class="link">覚えたのを消す</button></p>
+    </div>
+    <button id="again" class="hidden">もう一度歌う</button>
+  </div>
+</div>
+
+<script src="vexflow.js"></script>
+<script src="engine.js"></script>
+<script src="perc.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const S = { ctx: null, humBuf: null, notes: null, key: null, H: null, song: null, nt: null, env: null,
+  theme: 'sodai', playing: false, t0: 0, sources: [], humGain: null, mode: 'idle', level: 0, meter: 0, autoKey: null, grid: null, pendingGrid: null, click: { on: true, bpm: 100 } };
+const sayCount = (n, sub) => { const b = $('bubble'); b.textContent = ''; const c = document.createElement('span'); c.className = 'count'; c.textContent = n; b.append(c); if (sub) { const sm = document.createElement('small'); sm.textContent = sub; b.append(sm); } };
+const say = (t, s = '') => { const b = $('bubble'); b.textContent = t; if (s) { const sm = document.createElement('small'); sm.textContent = s; b.append(sm); } };
+const BASE = new URL('.', location.href).href;
+let mapP = null;
+
+function ctx() {
+  if (!S.ctx) S.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
+  if (S.ctx.state === 'suspended') S.ctx.resume();
+  return S.ctx;
+}
+// 楽器の音は、ページを開いた直後から（操作を待たずに）読み込み始める。よく使う楽器が先
+let loadP = null;
+function loadSounds() {
+  if (loadP) return loadP;
+  loadP = Hana.preload(BASE, p => {
+    $('prog').classList.toggle('hidden', p >= 1);
+    $('prog').firstElementChild.style.width = (p * 100) + '%';
+  }).catch(e => console.warn(e));
+  return loadP;
+}
+loadSounds();
+/* ---------- 録音 ---------- */
+let rec = null, chunks = [], recTimer = 0, micStream = null, analyser = null, recKind = '';
+const REC_BTN = { hum: ['rec', '● 歌う'], perc: ['percBtn', '🥁<small>ボイパ</small>'] };
+// マイク録音（kind：hum＝鼻歌、perc＝ボイパ、それ以外＝覚えさせる音）。終わると onDone に音声を渡す
+async function startMic(kind, maxMs, onDone, onStarted) {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    say('このページではマイクが使えないようです。', '下の「…の録音を選ぶ」から、録音ファイルを選んでください。'); return false;
+  }
+  try { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
+  catch (e) { say('マイクが使えませんでした。', '許可を確認するか、録音ファイルを選んでください。'); return false; }
+  const c = ctx();
+  analyser = c.createAnalyser(); analyser.fftSize = 1024;
+  c.createMediaStreamSource(micStream).connect(analyser);
+  chunks = []; rec = new MediaRecorder(micStream); recKind = kind;
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = async () => {
+    micStream.getTracks().forEach(t => t.stop());
+    const blob = new Blob(chunks, { type: rec.mimeType || 'audio/mp4' });
+    onDone(await blob.arrayBuffer());
+  };
+  rec.onstart = () => onStarted && onStarted(ctx().currentTime);
+  rec.start(); S.mode = 'recording';
+  if (REC_BTN[kind]) { const [id] = REC_BTN[kind]; $(id).classList.add('on'); $(id).textContent = '■ 止める'; }
+  const t0 = performance.now();
+  recTimer = setInterval(() => { if (performance.now() - t0 > maxMs) stopRec(); }, 100);
+  return true;
+}
+function stopRec() {
+  clearInterval(recTimer); S.mode = 'thinking'; metroStop();
+  $('tempoRow').classList.remove('locked');
+  Object.values(REC_BTN).forEach(([id, label]) => { $(id).classList.remove('on'); $(id).innerHTML = label; });
+  rec && rec.state !== 'inactive' && rec.stop();
+}
+$('rec').onclick = async () => {
+  if (S.mode === 'recording') return stopRec();
+  stopPlay(); loadSounds().catch(() => {});
+  metroStop();
+  S.pendingGrid = null;
+  if (!S.click.on) {
+    if (await startMic('hum', 40000, handleAudio)) say('♪ 聴いてます…', '目を閉じて、鼻で味わっています（最長40秒）');
+    return;
+  }
+  // クリックあり：録音が始まったら「カチ、カチ」の2回の後が1拍目。クリックは録音中ずっと鳴らす
+  const ok = await startMic('hum', 42000, handleAudio, recT0 => {
+    const c = ctx(), spb = 60 / S.click.bpm, first = c.currentTime + 0.35, bpb = S.meter || 4;
+    S.pendingGrid = { bpm: S.click.bpm, bpb, down: first + 2 * spb, recT0 };
+    metroRun({ start: first, i0: -2, onClick: i => {
+      if (S.mode !== 'recording') return;
+      if (i === -2) sayCount('2', 'カチ、カチ、の後に歌い始めます');
+      else if (i === -1) sayCount('1', 'カチ、カチ、の後に歌い始めます');
+      else if (i === 0) say('♪ どうぞ！', 'クリックに合わせて歌ってください（最長40秒）');
+    } });
+  });
+  if (ok) { $('tempoRow').classList.add('locked'); say('準備…', 'カチ、カチ、の後に歌い始めます'); }
+};
+$('percBtn').onclick = async () => {
+  if (S.mode === 'recording') return stopRec();
+  stopPlay(); loadSounds().catch(() => {});
+  if (await startMic('perc', 30000, handlePerc)) say('🥁 ボイパをどうぞ', S.notes ? '「ドン・パン・ツ」を数小節。それを曲全体に敷きます' : '「ドン・パン・ツ」だけでも、曲にします');
+};
+$('pickBtn').onclick = () => { openSheet(false); $('file').click(); };
+/* そのほか（下から出るシート） */
+function openSheet(on) { $('sheet').classList.toggle('hidden', !on); $('moreBtn').setAttribute('aria-expanded', String(on)); }
+$('moreBtn').onclick = () => openSheet(true);
+$('sheetClose').onclick = () => openSheet(false);
+$('sheet').onclick = e => { if (e.target === $('sheet')) openSheet(false); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') openSheet(false); });
+$('percPick').onclick = () => { openSheet(false); $('percFile').click(); };
+$('percFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  stopPlay(); loadSounds().catch(() => {});
+  handlePerc(await f.arrayBuffer());
+  e.target.value = '';
+};
+$('file').onchange = async e => {
+  S.pendingGrid = null;
+  const f = e.target.files[0]; if (!f) return;
+  stopPlay(); loadSounds().catch(() => {});
+  handleAudio(await f.arrayBuffer());
+  e.target.value = '';
+};
+
+/* ---------- 読み取り → 編曲 ---------- */
+/* 録音の頭と終わりの無音を切る。20ミリ秒ごとの音量が、一番大きい所の約1/30（−30dB）を
+   0.06秒以上続けて超えた所を「音の始まり」とし、その0.15秒前から残す。終わりも同じ考えで0.4秒残す */
+function trimSilence(c, buf) {
+  const sr = buf.sampleRate, W = Math.round(sr * 0.02), n = Math.floor(buf.length / W);
+  if (n < 10) return { buf, cut: 0 };
+  const ch = [...Array(buf.numberOfChannels)].map((_, k) => buf.getChannelData(k)), rms = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let e = 0; for (const d of ch) for (let j = i * W; j < (i + 1) * W; j++) e += d[j] * d[j]; rms[i] = Math.sqrt(e / (W * ch.length)); }
+  const sorted = Array.from(rms).sort((a, b) => a - b), peak = sorted[Math.floor(n * 0.98)], th = peak / 30;
+  let a = 0; while (a < n - 3 && !(rms[a] > th && rms[a + 1] > th && rms[a + 2] > th)) a++;
+  let z = n - 1; while (z > a + 3 && !(rms[z] > th && rms[z - 1] > th && rms[z - 2] > th)) z--;
+  const s0 = Math.max(0, a * W - Math.round(sr * 0.15)), s1 = Math.min(buf.length, (z + 1) * W + Math.round(sr * 0.4));
+  // 1秒未満の無音は切らない（歌い出しの間合いはそのまま。拍の読みが変わらないように）
+  const c0 = s0 >= sr * 1.0 ? s0 : 0, c1 = buf.length - s1 >= sr * 1.0 ? s1 : buf.length;
+  if (!c0 && c1 === buf.length) return { buf, cut: 0 };
+  const out = c.createBuffer(buf.numberOfChannels, c1 - c0, sr);
+  ch.forEach((d, k) => out.getChannelData(k).set(d.subarray(c0, c1)));
+  return { buf: out, cut: c0 / sr };
+}
+async function handleAudio(ab) {
+  S.mode = 'thinking';
+  say('ふむふむ…', 'あなたの鼻歌を、大げさにしています');
+  try {
+    const c = ctx();
+    S.humBuf = await new Promise((res, rej) => c.decodeAudioData(ab.slice(0), res, rej));
+    // クリックを聞きながら録った場合：テンポと1拍目の時刻（録音の頭から何秒か）が分かっている
+    S.grid = S.pendingGrid ? { bpm: S.pendingGrid.bpm, bpb: S.pendingGrid.bpb, t0: S.pendingGrid.down - S.pendingGrid.recT0 } : null;
+    S.pendingGrid = null;
+    // 歌い出す前・歌い終わった後の無音を切る（黙っていた時間が前奏・後奏として曲に入らないように）
+    {
+      const tr0 = trimSilence(c, S.humBuf);
+      if (tr0.cut > 0 || tr0.buf !== S.humBuf) { S.humBuf = tr0.buf; if (S.grid) S.grid.t0 -= tr0.cut; }
+    }
+    await new Promise(r => setTimeout(r, 30));
+    const x = await Hana.toMono16k(S.humBuf);
+    const tr = Hana.pitchTrack(x);
+    let notes = Hana.notesFromPitch(tr);
+    // 鼻歌の中に混ぜたボイパ（ドン・パン・ツ）を拾う。拾った打音と重なる短い音は、歌の音から外す
+    let mixed = [], all = [];
+    try { all = await HanaPerc.analyze(S.humBuf, { pitch: tr, model: percModel() }); mixed = HanaPerc.fromHum(all); } catch (e) {}
+    // スピーカーから録音に入ったクリック音を、ボイパの「ツ」と取り違えないように除く
+    if (S.grid) { const spb = 60 / S.grid.bpm; mixed = mixed.filter(h => !((h.type === 'hat' || h.type === 'open') && Math.abs(((h.t - S.grid.t0) / spb) - Math.round((h.t - S.grid.t0) / spb)) * spb < 0.08)); }
+    if (mixed.length >= 6) notes = Hana.removePercNotes(notes, mixed);
+    if (notes.length < 3) {
+      if (all.length >= 4) return handlePerc(ab);
+      S.mode = 'idle'; say('うーん、鼻歌が聞き取れませんでした。', 'もう少し大きめに、はっきり歌ってみてください。'); return;
+    }
+    S.env = Hana.envelope(tr);
+    S.notes = notes; S.drumsOnly = false;
+    S.key = Hana.detectKey(S.notes); S.autoKey = S.key;
+    // じっくり読み直し：拍子・テンポ・長調短調の組み合わせを試して、一番もっともらしい読み方を選ぶ（最大18秒で打ち切り）
+    S.auto = null;
+    try {
+      say('いろんな読み方を試しています…', '拍子・テンポ・長調／短調の組み合わせを比べています');
+      const dOn0 = mixed.length >= 6 ? mixed : null;
+      const deep = await Hana.deepRead(S.notes, S.key, {
+        amount: +$('tune').value / 100, drumOn: dOn0,
+        meter: S.meter || (S.grid ? S.grid.bpb : 0),
+        grid: S.grid ? { bpm: S.grid.bpm, t0: S.grid.t0 } : undefined
+      }, p => { $('bubble').querySelector('small') && ($('bubble').querySelector('small').textContent = `拍子・テンポ・長調／短調の組み合わせを比べています（${Math.round(p * 100)}%）`); });
+      if (deep.best) { S.auto = deep.best; S.key = { tonic: S.key.tonic, mode: deep.best.mode }; S.autoKey = S.key; }
+    } catch (e) { console.warn(e); }
+    if (mixed.length >= 6) S.drums = { events: mixed, mode: 'take', inHum: true };
+    else if (S.drums && S.drums.mode === 'take') S.drums = S.percTake ? { events: S.percTake, mode: 'loop' } : null;   // 先に録ったボイパは、曲全体に敷く
+    rebuild(); showPercInfo();
+    if (!$('prog').classList.contains('hidden')) say('楽団が楽譜を読んでいます…', '音源を読み込み中です');
+    await loadSounds();
+    S.mode = 'ready';
+    ['playRow', 'knobRow', 'exportBox', 'modeRow'].forEach(id => $(id).classList.remove('hidden'));
+    showKey();
+    const kn = (Hana.NAMES_S[S.key.tonic]) + (S.key.mode === 'major' ? ' の長調' : ' の短調');
+    const mt = !S.meter && !S.grid ? `${S.nt.bpb}拍子（自動。違えば下で選べます）` : `${S.nt.bpb}拍子`;
+    say('仕上がりました。', `${kn}・${mt}で、${S.theme === 'chip' ? 'ピコピコに' : '壮大に'}いきます。${S.drums ? 'ボイパ入りです。' : ''}▶ を押してください`);
+    $('humSw').previousElementSibling.textContent = '鼻歌';
+    document.querySelector('[data-x=xml]').classList.remove('hidden');
+  } catch (err) {
+    console.error(err); S.mode = 'idle';
+    say('読み込めませんでした…', '別の録音ファイルで試してください。');
+  }
+}
+/* ---------- ボイパ ---------- */
+const CAL_KEY = 'hana-perc-reg';
+let calReg = {};
+try { calReg = JSON.parse(localStorage.getItem(CAL_KEY) || '{}') || {}; } catch (e) { calReg = {}; }
+function percModel() { return Object.keys(calReg).length >= 2 ? HanaPerc.buildModel(calReg) : null; }
+function showCal() { document.querySelectorAll('[data-cal]').forEach(b => b.classList.toggle('done', !!calReg[b.dataset.cal])); }
+showCal();
+document.querySelectorAll('[data-cal]').forEach(b => b.onclick = async () => {
+  if (S.mode === 'recording') return;
+  stopPlay();
+  const type = b.dataset.cal, name = HanaPerc.LABEL[type];
+  const ok = await startMic('cal', 3000, async ab => {
+    try {
+      const buf = await new Promise((res, rej) => ctx().decodeAudioData(ab.slice(0), res, rej));
+      const fs = await HanaPerc.sampleFeatures(buf, 3);
+      S.mode = S.song ? 'ready' : 'idle';
+      if (fs.length < 2) { $('calMsg').firstChild.textContent = `「${name}」が聞き取れませんでした。もう少し大きめに、3回どうぞ。`; return; }
+      calReg[type] = fs;
+      try { localStorage.setItem(CAL_KEY, JSON.stringify(calReg)); } catch (e) {}
+      showCal();
+      $('calMsg').firstChild.textContent = `「${name}」を覚えました（${fs.length}回分）。`;
+      say(`「${name}」、覚えました。`, Object.keys(calReg).length < 2 ? 'ほかの音も覚えさせると、聞き分けに使います' : '次のボイパから、この音で聞き分けます');
+    } catch (e) { S.mode = 'idle'; }
+  });
+  if (ok) say(`「${name}」を3回どうぞ`, '3秒で止まります');
+});
+$('calClear').onclick = () => { calReg = {}; try { localStorage.removeItem(CAL_KEY); } catch (e) {} showCal(); $('calMsg').firstChild.textContent = '覚えた音を消しました。'; };
+
+async function handlePerc(ab) {
+  S.mode = 'thinking';
+  say('ふむふむ…', 'ドン・パン・ツを聞き分けています');
+  try {
+    const buf = await new Promise((res, rej) => ctx().decodeAudioData(ab.slice(0), res, rej));
+    const ev = await HanaPerc.analyze(buf, { model: percModel() });
+    if (ev.length < 3) { S.mode = S.song ? 'ready' : 'idle'; say('打楽器の音が聞き取れませんでした。', '「ドン」「パン」「ツ」を、はっきりめにどうぞ'); return; }
+    S.percTake = ev;
+    if (S.notes && !S.drumsOnly) S.drums = { events: ev, mode: 'loop' };        // 鼻歌に、ボイパを敷く
+    else { S.drumsOnly = true; S.notes = null; S.humBuf = buf; S.env = null; S.drums = { events: ev, mode: 'take' }; }
+    rebuild(); showPercInfo();
+    await loadSounds();
+    S.mode = 'ready';
+    ['playRow', 'knobRow', 'exportBox'].forEach(id => $(id).classList.remove('hidden'));
+    $('modeRow').classList.toggle('hidden', !!S.drumsOnly);
+    $('humSw').previousElementSibling.textContent = S.drumsOnly ? 'ボイパ' : '鼻歌';
+    document.querySelector('[data-x=xml]').classList.toggle('hidden', !!S.drumsOnly);
+    say('仕上がりました。', S.drumsOnly ? 'ボイパを主役に、壮大にいきます。鼻歌も重ねたければ ● 歌う をどうぞ' : 'ボイパを曲全体に敷きました。▶ を押してください');
+  } catch (err) {
+    console.error(err); S.mode = S.song ? 'ready' : 'idle';
+    say('読み込めませんでした…', '別の録音ファイルで試してください。');
+  }
+}
+/* ---------- クリック（メトロノーム） ---------- */
+try { const c0 = JSON.parse(localStorage.getItem('hana-click') || 'null'); if (c0) S.click = { on: !!c0.on, bpm: clamp(+c0.bpm || 100, 60, 180) }; } catch (e) {}
+function saveClick() { try { localStorage.setItem('hana-click', JSON.stringify(S.click)); } catch (e) {} }
+function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+function clickSound(c, t, accent) {
+  const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
+  o.type = 'triangle'; o.frequency.value = accent ? 1760 : 1175;
+  f.type = 'highpass'; f.frequency.value = 600;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(accent ? 0.55 : 0.32, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+  o.connect(f); f.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.06);
+}
+// 先読みして正確な時刻に鳴らす。テンポを変えると次の拍から反映。i が小節の頭（拍子の倍数）のとき強く
+let M = null, previewT = 0;
+function metroRun(o) {
+  metroStop();
+  const c = ctx(); M = { i: o.i0 || 0, t: o.start, onClick: o.onClick };
+  const tick = () => {
+    if (!M) return;
+    while (M.t < c.currentTime + 0.12) {
+      const bpb = S.meter || 4, acc = M.i >= 0 && M.i % bpb === 0;
+      clickSound(c, M.t, acc);
+      const i = M.i, t = M.t, cb = M.onClick;
+      if (cb) setTimeout(() => cb(i, t), Math.max(0, (t - c.currentTime) * 1000));
+      M.i++; M.t += 60 / S.click.bpm;
+    }
+  };
+  tick(); M.timer = setInterval(tick, 25);
+}
+function metroStop() { if (M) clearInterval(M.timer); M = null; clearTimeout(previewT); }
+// テンポを動かしている間と、離してから少しの間だけ試しに鳴らす
+function preview() {
+  if (S.mode === 'recording' || S.playing) return;
+  if (!M) metroRun({ start: ctx().currentTime + 0.05, i0: 0 });
+  clearTimeout(previewT); previewT = setTimeout(metroStop, 2600);
+}
+function showTempo() {
+  $('bpm').value = S.click.bpm; $('bpmOut').firstElementChild.textContent = S.click.bpm;
+  $('clickSw').checked = S.click.on; $('tempoRow').classList.toggle('off', !S.click.on);
+}
+$('bpm').addEventListener('input', () => { S.click.bpm = +$('bpm').value; showTempo(); if (S.click.on) preview(); });
+$('bpm').addEventListener('change', saveClick);
+$('clickSw').addEventListener('change', () => {
+  S.click.on = $('clickSw').checked; showTempo(); saveClick();
+  if (S.click.on) { preview(); if (S.mode === 'idle') say('クリックあり', 'カチ、カチ、の2回のあとに歌い始めます'); }
+  else { metroStop(); if (S.mode === 'idle') say('クリックなし', '自由なテンポで歌えます。拍は歌から読み取ります'); }
+});
+showTempo();
+
+/* ---------- 拍子・長調／短調 ---------- */
+function showMeter() {
+  document.querySelectorAll('[data-meter]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.meter === (S.meter || 0))));
+  const auto = document.querySelector('[data-meter="0"]');
+  auto.textContent = S.nt && !S.meter ? `自動（${S.nt.bpb}）` : 'おまかせ';
+}
+document.querySelectorAll('[data-meter]').forEach(b => b.onclick = () => {
+  S.meter = +b.dataset.meter; showMeter();
+  if (S.click.on && (S.mode === 'idle' || S.mode === 'ready') && !S.playing) preview();
+  if (!S.notes || S.drumsOnly) return;
+  const was = S.playing; stopPlay(); rebuild(); if (was) play();
+  say(`${S.nt.bpb}拍子で読み直しました。`, '小節の区切りが変わると、同じ鼻歌でも別の曲になります');
+});
+function showKey() {
+  const name = Hana.NAMES_S[S.key.tonic] + (S.key.mode === 'major' ? ' 長調' : ' 短調');
+  $('keyName').textContent = name;
+  $('modeBtn').textContent = name + ' ⇄';
+}
+$('modeBtn').onclick = () => {
+  if (!S.notes || S.drumsOnly) return;
+  const mode = S.key.mode === 'major' ? 'minor' : 'major';
+  S.key = { ...S.key, mode }; showKey();
+  const was = S.playing; stopPlay(); rebuild(); if (was) play();
+  say(mode === 'major' ? '明るく（長調で）読み直しました。' : '暗く（短調で）読み直しました。', 'もう一度押すと戻ります。補正が強いほど旋律もその調に寄ります');
+};
+
+function showPercInfo() {
+  const box = $('percInfo');
+  if (!S.drums) { box.classList.add('hidden'); return; }
+  const c = { kick: 0, snare: 0, hat: 0, open: 0 }; S.drums.events.forEach(e => c[e.type]++);
+  box.textContent = '🥁 ' + Object.entries(c).filter(([, n]) => n).map(([t, n]) => `${HanaPerc.LABEL[t]} ${n}`).join('・') + (S.drums.mode === 'loop' ? '（曲全体に敷きます）' : S.drums.inHum ? '（鼻歌の中から。拍の手がかりにも使います）' : '');
+  const x = document.createElement('button'); x.className = 'link'; x.textContent = '外す';
+  x.onclick = () => {
+    stopPlay(); S.drums = null; S.percTake = null; box.classList.add('hidden');
+    if (S.drumsOnly) { S.drumsOnly = false; S.song = null; S.mode = 'idle'; ['playRow', 'knobRow', 'exportBox'].forEach(id => $(id).classList.add('hidden')); $('score').textContent = ''; $('scoreEmpty').classList.remove('hidden'); say('外しました。', '鼻歌かボイパをどうぞ'); }
+    else { rebuild(); say('ボイパを外しました。'); }
+  };
+  box.append(' ', x); box.classList.remove('hidden');
+}
+
+function rebuild() {
+  const amt = +$('tune').value / 100;
+  if (S.drumsOnly) {
+    const r = Hana.arrangeDrumsOnly(S.drums, amt, 'sodai');
+    S.song = r.song; S.nt = r.nt; S.key = r.key; S.H = null; S.dOnly = r;
+    if (S.theme === 'chip') S.song.chip = Hana.chipify(S.song.ev);
+    kicks = S.song.drumMarks.filter(d => d.type === 'kick').map(d => d.t).sort((a, b) => a - b);
+    drawDrumScore(r); updateRide(); return;
+  }
+  const dOn = S.drums && S.drums.inHum ? S.drums.events : null;   // 混ぜたボイパがあれば拍の手がかりに
+  // 拍子：指定があればそれ。おまかせは、はっきり3拍子らしいときだけ3拍子、それ以外は4拍子（あとから選び直せる）
+  const grid = S.grid ? { bpm: S.grid.bpm, t0: S.grid.t0 } : undefined;
+  // 拍子：ボタンで選んだもの → クリック録音のときの拍子 → じっくり読み直しで選んだもの
+  const meter0 = S.meter || (S.grid ? S.grid.bpb : (S.auto ? S.auto.meter : 4));
+  const hint = !S.grid && S.auto ? { bpmLo: S.auto.bpm - 4, bpmHi: S.auto.bpm + 4 } : {};
+  S.nt = Hana.applyCorrection(S.notes, S.key, amt, dOn, { meter: meter0, grid, ...hint });
+  S.guess = S.nt.guess;
+  showMeter();
+  S.H = Hana.harmonize(S.notes, S.key, { nt: S.nt });
+  S.song = Hana.arrange(S.notes, S.key, S.H, S.nt, amt, { drums: S.drums, kit: 'sodai' });
+  if (S.theme === 'chip') S.song.chip = Hana.chipify(S.song.ev, S.notes, S.song.INTRO);
+  kicks = (S.song.drumMarks || []).filter(d => d.type === 'kick').map(d => d.t).sort((a, b) => a - b);
+  drawScore();
+  updateRide();
+}
+// 仕上がりを一度小さく鳴らして測り、静かすぎる場面を持ち上げる（音源の読み込みを待ってから）
+function updateRide() {
+  const song = S.song; if (!song) return;
+  song.ride = null;
+  const p = loadSounds().then(() => Hana.measureRide(song)).then(r => { if (S.song === song) song.ride = r; }).catch(e => console.warn(e));
+  S.rideP = p; p.then(() => { if (S.rideP === p) S.rideP = null; });
+}
+let kicks = [];
+// 演奏中の位置 → 元の鼻歌の時刻（小鼻の動きを、補正で動いた音に合わせる）
+function rawTime(p) {
+  const ns = S.notes; if (!ns) return p;
+  for (const x of ns) if (p >= x.t && p < x.t + x.d) return x.t0 + (p - x.t) * (x.d0 / Math.max(0.05, x.d));
+  return -1;
+}
+$('tune').oninput = () => {
+  const v = +$('tune').value; $('tuneOut').textContent = v === 100 ? 'MAX' : v;
+};
+$('tune').onchange = () => { if (!S.notes && !S.drumsOnly) return; const was = S.playing; stopPlay(); rebuild(); if (was) play(); };
+
+/* ---------- 演奏 ---------- */
+async function play() {
+  if (S.rideP) { say('音量を整えています…'); await S.rideP; }
+  const c = ctx(); stopPlay();
+  S.sources = [];
+  S.humGain = c.createGain(); S.humGain.gain.value = $('humSw').checked ? 0.9 : 0;
+  S.t0 = c.currentTime + 0.25;
+  Hana.schedule(c, S.song, S.t0, S.humBuf, S.humGain, S.sources);
+  S.playing = true; $('play').textContent = '■ 止める';
+  say('', '');
+  $('bubble').classList.add('invisible');
+}
+function stopPlay() {
+  S.sources.forEach(s => { try { s.stop(); } catch (e) {} });
+  S.sources = []; S.playing = false; $('play').textContent = '▶ 演奏';
+  $('bubble').classList.remove('invisible');
+}
+$('play').onclick = () => {
+  if (S.playing) { stopPlay(); say('ブラボー。', 'もう一度聴くなら ▶ を'); } else play();
+};
+$('humSw').onchange = () => {
+  if (!S.humGain) return;
+  const c = ctx(); S.humGain.gain.cancelScheduledValues(c.currentTime);
+  S.humGain.gain.setTargetAtTime($('humSw').checked ? 0.9 : 0, c.currentTime, 0.05);
+};
+$('again').onclick = () => { stopPlay(); S.mode = 'idle'; say('では、もう一度どうぞ。', '● を押して歌ってください'); };
+
+/* ---------- 書き出し ---------- */
+let dl = null;
+(async () => { try { dl = await window.claude?.use?.('downloads'); } catch (e) {} })();
+async function save(name, blob) {
+  if (dl) { try { await dl.save({ filename: name, data: blob }); return; } catch (e) { say('保存できませんでした。'); return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+document.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => {
+  if (!S.song) return;
+  const k = b.dataset.x, stamp = new Date().toISOString().slice(0, 10);
+  if (k === 'xml' && S.drumsOnly) return;
+  if (k === 'xml') return save(`hanauta-${stamp}.musicxml`, Hana.musicXml(S.notes, S.nt, S.H.spans, S.key, '鼻歌、大げさにします。'));
+  if (k === 'mid') return save(`hanauta-${stamp}.mid`, Hana.midiBlob(S.song));
+  say('書き出しています…', '演奏の長さぶん、少し待ってください');
+  const buf = await Hana.renderOffline(S.song, S.humBuf, $('humSw').checked);
+  await save(`hanauta-${stamp}.wav`, Hana.wavBlob(buf));
+  say('書き出しました。');
+});
+
+/* ---------- 楽譜（VexFlow で清書） ---------- */
+let playhead = null, xMap = [];
+function drawScore() {
+  if ($('scoreWrap').classList.contains('hidden')) { playhead = null; xMap = []; return; }
+  const VF = window.Vex && (Vex.Flow || Vex);
+  const box = $('score'); box.textContent = ''; $('scoreEmpty').classList.add('hidden');
+  document.querySelector('.title').classList.add('hidden');
+  if (!VF) return;
+  const notes = S.notes, nt = S.nt, key = S.key, oct = Hana.fitOctave(notes, 62, 76);
+  const bars = Hana.measures(notes, nt, oct);
+  const keySpec = Hana.NAMES_S[key.tonic].replace('#', '#') + (key.mode === 'minor' ? 'm' : '');
+  const vfKey = ({ 'A#': 'Bb', 'D#': 'Eb', 'G#': 'Ab', 'C#': key.mode === 'minor' ? 'C#' : 'Db', 'F#': 'F#' })[Hana.NAMES_S[key.tonic]] || Hana.NAMES_S[key.tonic];
+  const keyName = vfKey + (key.mode === 'minor' ? 'm' : '');
+  const spanStart = new Map(S.H.spans.map(sp => [notes.indexOf(sp.notes[0]), Hana.chordLabel(sp.chord, key)]));
+  // 小節ごとの幅
+  const BB = nt.bpb || 4;
+  const widths = bars.map((bar, i) => Math.max(120, 34 + bar.length * 28) + (i === 0 ? 90 : 0));
+  const total = widths.reduce((a, b) => a + b, 0) + 30;
+  const renderer = new VF.Renderer(box, VF.Renderer.Backends.SVG);
+  renderer.resize(total, 166);
+  const ctx = renderer.getContext(); ctx.setFillStyle('currentColor'); ctx.setStrokeStyle('currentColor');
+  let x = 10; xMap = []; const tieQueue = []; let lastPiece = null;
+  bars.forEach((bar, bi) => {
+    const stave = new VF.Stave(x, 26, widths[bi]);
+    if (bi === 0) { stave.addClef('treble'); try { stave.addKeySignature(keyName); } catch (e) {} stave.addTimeSignature(BB + '/4'); }
+    stave.setContext(ctx).draw();
+    const vnotes = []; const meta = [];
+    let pos = bi * BB;
+    const sorted = [...bar].sort((a, b) => a.pieces[0].pos - b.pieces[0].pos);
+    const pushRest = len => {
+      // すき間を休符で埋める
+      [[4, 'w'], [2, 'h'], [1, 'q'], [0.5, '8'], [0.25, '16']].forEach(([d, c]) => { while (len >= d - 1e-6) { vnotes.push(new VF.StaveNote({ keys: ['b/4'], duration: c + 'r' })); meta.push(null); len -= d; } });
+    };
+    sorted.forEach(it => {
+      const p = it.pieces[0];
+      if (p.pos > pos + 1e-6) pushRest(p.pos - pos);
+      let code = it.trip ? (p.len > 0.5 ? 'q' : '8') : p.code, dots = 0;
+      if (code.endsWith('d')) { code = code.slice(0, -1); dots = 1; }
+      let n;
+      if (it.rest) n = new VF.StaveNote({ keys: ['b/4'], duration: code + 'r', dots });
+      else {
+        const sp = Hana.spell(it.m, key);
+        n = new VF.StaveNote({ keys: [sp.step + (sp.alter > 0 ? '#' : sp.alter < 0 ? 'b' : '') + '/' + sp.oct], duration: code, dots, auto_stem: true });
+        if (notes[it.idx].fixed) n.setStyle({ fillStyle: '#e85a68', strokeStyle: '#e85a68' });
+        if (!it.tiePrev && spanStart.has(it.idx)) {
+          const an = new VF.Annotation(spanStart.get(it.idx)).setFont('Zen Maru Gothic', 12, 'bold').setVerticalJustification(VF.Annotation.VerticalJustify.TOP);
+          n.addModifier(an, 0);
+        }
+      }
+      if (dots) VF.Dot.buildAndAttach([n], { all: true });
+      vnotes.push(n); meta.push(it);
+      if (!it.rest) {
+        if (it.tiePrev && lastPiece) tieQueue.push([lastPiece, n]);
+        lastPiece = n;
+      }
+      pos = p.pos + (it.trip ? (code === 'q' ? 2 / 3 : 1 / 3) : p.len);
+    });
+    if (pos < bi * BB + BB - 1e-6) pushRest(bi * BB + BB - pos);
+    const voice = new VF.Voice({ num_beats: BB, beat_value: 4 }).setMode(VF.Voice.Mode.SOFT).addTickables(vnotes);
+    try { VF.Accidental.applyAccidentals([voice], keyName); } catch (e) {}
+    // 3連符のまとまり
+    const tuplets = []; let tg = [];
+    vnotes.forEach((n, i) => { const m = meta[i]; if (m && m.trip) tg.push(n); else if (tg.length) { tuplets.push(tg); tg = []; } });
+    if (tg.length) tuplets.push(tg);
+    const tupObjs = tuplets.filter(g => g.length >= 2).map(g => new VF.Tuplet(g, { num_notes: 3, notes_occupied: 2, ratioed: false }));
+    const beamable = vnotes.filter((n, i) => !(meta[i] && meta[i].trip));
+    let beams = [];
+    try { beams = VF.Beam.generateBeams(beamable, { groups: [new VF.Fraction(1, 4)] }); } catch (e) {}
+    new VF.Formatter().joinVoices([voice]).format([voice], widths[bi] - (bi === 0 ? 110 : 30));
+    voice.draw(ctx, stave);
+    beams.forEach(b => b.setContext(ctx).draw());
+    tupObjs.forEach(t => t.setContext(ctx).draw());
+    vnotes.forEach((n, i) => { const m = meta[i]; if (m && !m.rest && !m.tiePrev) xMap.push([nt.beats[m.idx].s, n.getAbsoluteX() + 6]); });
+    x += widths[bi];
+  });
+  tieQueue.forEach(([a, b]) => { try { new VF.StaveTie({ first_note: a, last_note: b, first_indices: [0], last_indices: [0] }).setContext(ctx).draw(); } catch (e) {} });
+  xMap.sort((a, b) => a[0] - b[0]);
+  const svg = box.querySelector('svg');
+  if (S.song.drumMarks && S.song.drumMarks.length) drawDrumMarks(svg, S.song.drumMarks, xAt, 30, total - 20);
+  drawSections(svg, S.song.sections, xAt);
+  addPlayhead(svg);
+}
+// 打楽器の段：ドン＝●（下）、パン＝×（真ん中）、ツ＝×（上・小）、シャー＝○（上）
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, at, parent) { const e = document.createElementNS(NS, tag); Object.entries(at).forEach(([k, v]) => e.setAttribute(k, v)); parent && parent.append(e); return e; }
+function drawDrumMarks(svg, marks, xOf, x0, x1) {
+  const g = el('g', { 'aria-label': '打楽器' }, svg), y = 150;
+  el('line', { x1: x0, x2: x1, y1: y, y2: y, stroke: 'currentColor', 'stroke-width': 1, opacity: 0.35 }, g);
+  const t = el('text', { x: 4, y: y + 4, 'font-size': 10, fill: 'currentColor', opacity: 0.6 }, g); t.textContent = '🥁';
+  marks.forEach(m => {
+    const x = xOf(m.beat); if (x < x0 - 4 || x > x1 + 4) return;
+    if (m.type === 'kick') el('circle', { cx: x, cy: y + 6, r: 4, fill: 'var(--nose2)' }, g);
+    else if (m.type === 'snare') { el('path', { d: `M${x - 4} ${y - 4}L${x + 4} ${y + 4}M${x + 4} ${y - 4}L${x - 4} ${y + 4}`, stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }, g); }
+    else if (m.type === 'hat') { el('path', { d: `M${x - 3} ${y - 11}L${x + 3} ${y - 5}M${x + 3} ${y - 11}L${x - 3} ${y - 5}`, stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, g); }
+    else el('circle', { cx: x, cy: y - 8, r: 3.5, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6 }, g);
+  });
+}
+// 曲の構成（A・B・サビ・間奏）を楽譜の上に小さく
+function drawSections(svg, secs, xOf) {
+  if (!secs || !secs.length) return;
+  let lastX = -99;
+  secs.forEach(sc => {
+    const x = Math.max(10, xOf(sc.beat)); if (x - lastX < 36) return; lastX = x;
+    const isHook = sc.label === 'サビ';
+    const t = el('text', { x: x, y: 13, 'font-size': 12, 'font-weight': 900, fill: isHook ? 'var(--nose2)' : 'currentColor', 'font-family': 'Zen Maru Gothic' }, svg);
+    t.textContent = sc.label;
+    el('line', { x1: x - 3, x2: x - 3, y1: 3, y2: 16, stroke: isHook ? 'var(--nose2)' : 'currentColor', 'stroke-width': 2 }, svg);
+  });
+}
+// 楽譜の絵を、帯の高さに合わせて縮める（座標はそのまま、見た目だけ小さく）
+let SK = 1;
+function shrinkSvg(svg) {
+  const w = parseFloat(svg.getAttribute('width')), h = parseFloat(svg.getAttribute('height')) || 166;
+  SK = Math.min(1, ($('score').clientHeight || 126) / 166);
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.setAttribute('width', w * SK); svg.setAttribute('height', h * SK);
+  svg.style.width = (w * SK) + 'px'; svg.style.height = (h * SK) + 'px';
+}
+function addPlayhead(svg) {
+  playhead = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  Object.entries({ x1: 0, x2: 0, y1: 8, y2: 160, stroke: 'var(--nose)', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: 0 }).forEach(([k, v]) => playhead.setAttribute(k, v));
+  svg.append(playhead);
+  shrinkSvg(svg);
+}
+// ボイパだけの曲：打楽器の段＋和音名だけの簡単な楽譜
+function drawDrumScore(r) {
+  if ($('scoreWrap').classList.contains('hidden')) { playhead = null; xMap = []; return; }
+  const box = $('score'); box.textContent = ''; $('scoreEmpty').classList.add('hidden');
+  document.querySelector('.title').classList.add('hidden');
+  const PX = 30, x0 = 24, total = x0 + r.nBars * 4 * PX + 40;
+  const svg = el('svg', { width: total, height: 166, viewBox: `0 0 ${total} 166` }, box);
+  svg.style.color = 'var(--ink)';
+  for (let b = 0; b <= r.nBars; b++) el('line', { x1: x0 + b * 4 * PX, x2: x0 + b * 4 * PX, y1: 128, y2: 162, stroke: 'currentColor', 'stroke-width': 1.5 }, svg);
+  r.spans.forEach(sp => { const t = el('text', { x: x0 + sp.beat * PX + 6, y: 118, 'font-size': 15, 'font-weight': 700, fill: 'currentColor', 'font-family': 'Zen Maru Gothic' }, svg); t.textContent = Hana.chordLabel(sp.chord, r.key); });
+  xMap = []; for (let b = 0; b <= r.nBars * 4; b++) xMap.push([b, x0 + b * PX]);
+  drawDrumMarks(svg, S.song.drumMarks, xAt, x0, total - 20);
+  addPlayhead(svg);
+}
+function beatAt(sec) {      // 歌の秒 → 楽譜の拍
+  const m = S.nt.map; if (sec <= m[0][0]) return m[0][1] - (m[0][0] - sec) * S.nt.bpm / 60;
+  for (let i = 1; i < m.length; i++) if (sec < m[i][0]) { const [t0, b0] = m[i - 1], [t1, b1] = m[i]; return b0 + (b1 - b0) * (sec - t0) / Math.max(1e-6, t1 - t0); }
+  const L = m[m.length - 1]; return L[1] + (sec - L[0]) * S.nt.bpm / 60;
+}
+function xAt(beat) {
+  if (!xMap.length) return 0;
+  if (beat <= xMap[0][0]) return xMap[0][1] - (xMap[0][0] - beat) * 30;
+  for (let i = 1; i < xMap.length; i++) if (beat < xMap[i][0]) { const [b0, x0] = xMap[i - 1], [b1, x1] = xMap[i]; return x0 + (x1 - x0) * (beat - b0) / Math.max(1e-6, b1 - b0); }
+  return xMap[xMap.length - 1][1] + (beat - xMap[xMap.length - 1][0]) * 30;
+}
+
+/* ---------- 鼻の指揮者のアニメーション ---------- */
+const armR = $('armR'), armL = $('armL'), head = $('head'), body = $('body'), alaL = $('alaL'), alaR = $('alaR');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let sniff = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const t = now / 1000;
+  let batonA = 0, armLA = 0, lean = 0, nos = 0, nosUp = 0, shut = false, brow = 0;
+  if (S.mode === 'recording' && analyser) {
+    const a = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(a);
+    let r = 0; for (const v of a) r += v * v; r = Math.sqrt(r / a.length);
+    S.level += (Math.min(1, r * 8) - S.level) * 0.3;
+    nos = S.level; shut = true; lean = Math.sin(t * 1.3) * 3 * (0.3 + S.level);
+    batonA = -20 + Math.sin(t * 2) * 4; armLA = 8;
+  } else if (S.mode === 'thinking') {
+    nos = (Math.sin(t * 14) > 0.6 ? 0.6 : 0); batonA = -35; armLA = -30; brow = -3;
+  } else if (S.playing && S.song) {
+    const c = S.ctx, pos = c.currentTime - S.t0;
+    if (pos > S.song.total) { stopPlay(); say('ブラボー！', '鼻歌が、大げさになりました'); }
+    // 拍点の間を弾むように振る
+    const ic = S.song.ictus; let k = ic.findIndex(x => x.t > pos); if (k < 0) k = ic.length; const a = ic[k - 1], b = ic[k];
+    if (a && b) {
+      const ph = (pos - a.t) / Math.max(0.12, b.t - a.t), w = Math.max(a.w, 0.3);
+      batonA = -55 * w * Math.sin(Math.PI * Math.min(1, ph)) ** 0.8 + 10 * w * (1 - Math.min(1, ph * 4));
+      armLA = -25 * w * Math.sin(Math.PI * Math.min(1, ph));
+      lean = (k % 2 ? 1 : -1) * 3 * w * Math.sin(Math.PI * Math.min(1, ph));
+    } else if (a) { batonA = -70; armLA = -60; brow = -4; }
+    if (pos > S.song.climaxT - 0.2 && pos < S.song.climaxT + 2) brow = -5;
+    // ドン（キック）で、体と小鼻がはずむ
+    if (kicks.length) { let lo = 0, hi = kicks.length; while (lo < hi) { const m = (lo + hi) >> 1; if (kicks[m] <= pos) lo = m + 1; else hi = m; }
+      const dt = lo ? pos - kicks[lo - 1] : 9; if (dt < 0.18) { const k = 1 - dt / 0.18; lean += 4 * k; brow -= 2 * k; nos = Math.max(nos, 0.5 * k); } }
+    // 小鼻：鼻歌オンなら、声の大きさに合わせてペコペコ
+    if ($('humSw').checked && S.env) {
+      const hp = S.song.humSeg ? rawTime(pos - S.song.INTRO) : pos - S.song.INTRO, i = hp < 0 ? -1 : Math.floor(hp / S.env.hop);
+      if (i >= 0 && i < S.env.env.length) { nos = S.env.env[i]; const p = S.env.pit[i]; nosUp = p ? Math.max(-1, Math.min(1, (p - 55) / 12)) : 0; }
+    }
+  } else {
+    batonA = -10 + Math.sin(t * 1.1) * 3; armLA = Math.sin(t * 0.9) * 2;
+    sniff = (Math.sin(t * 0.7) > 0.985) ? 0.5 : sniff * 0.9; nos = sniff;
+  }
+  if (reduce) { batonA *= 0.3; lean = 0; }
+  armR.setAttribute('transform', `rotate(${batonA} 196 222)`);
+  armL.setAttribute('transform', `rotate(${-armLA} 124 222)`);
+  body.setAttribute('transform', `rotate(${lean} 160 300)`);
+  const sc = 1 + nos * 0.6, ty = -nosUp * 4, dx = nos * 5;          // 小鼻：ふくらみながら外へ開く
+  alaL.setAttribute('transform', `translate(${-dx} ${ty}) scale(${sc})`); alaR.setAttribute('transform', `translate(${dx} ${ty}) scale(${sc})`);
+  $('nosL').setAttribute('rx', 7 + nos * 4); $('nosR').setAttribute('rx', 7 + nos * 4);
+  $('nosL').setAttribute('ry', 4.5 + nos * 2.5); $('nosR').setAttribute('ry', 4.5 + nos * 2.5);
+  $('eyesOpen').classList.toggle('hidden', shut); $('eyesShut').classList.toggle('hidden', !shut);
+  $('browL').setAttribute('transform', `translate(0 ${brow})`); $('browR').setAttribute('transform', `translate(0 ${brow})`);
+  // 楽譜の再生位置
+  if (playhead) {
+    if (S.playing) {
+      const pos = S.ctx.currentTime - S.t0 - S.song.INTRO;
+      const x = xAt(beatAt(pos));
+      playhead.setAttribute('x1', x); playhead.setAttribute('x2', x); playhead.setAttribute('opacity', pos > -0.5 ? 1 : 0);
+      const w = $('scoreWrap'); w.scrollLeft = Math.max(0, x * SK - w.clientWidth * 0.35);
+    } else playhead.setAttribute('opacity', 0);
+  }
+}
+requestAnimationFrame(frame);
+
+// テーマ：壮大（楽団）／ピコピコ（昔のゲーム機の音）
+document.querySelectorAll('#themeRow .chip:not(.locked)').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#themeRow .chip').forEach(x => x.setAttribute('aria-pressed', x === b));
+  if (S.theme === b.dataset.theme) return;
+  S.theme = b.dataset.theme;
+  if (!S.notes && !S.drumsOnly) return;
+  const was = S.playing; stopPlay(); rebuild(); if (was) play();
+});
+window.__S = S;   // テスト用
+}
+</script>
+</body>
+</html>
