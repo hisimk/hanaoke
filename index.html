@@ -65,6 +65,17 @@ button:disabled{opacity:.35;cursor:default}
 #rec.on{animation:pulse 1s infinite;background:var(--nose2);box-shadow:0 3px 0 #b8404c}
 /* 曲ができたら：主役は ▶ 演奏。歌うボタンは小さく */
 #mainRow:has(#playRow:not(.hidden)) #rec{width:56px;height:56px;font-size:12px;box-shadow:0 4px 0 var(--nose2)}
+#playRow:not(.hidden){display:flex;align-items:center;gap:8px}
+#oddBtn{min-height:56px;min-width:56px;border-radius:99px;font-size:12px;line-height:1.1;padding:4px 10px;background:var(--bg)}
+#oddBtn b{display:block;font-size:18px}
+#toast{position:fixed;left:50%;top:38%;transform:translateX(-50%);z-index:15;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;padding:8px 16px;border-radius:99px;pointer-events:none;opacity:0;transition:opacity .2s}
+#toast.show{opacity:1}
+.mark{border:2px solid var(--ink);border-radius:14px;padding:8px 10px;margin:6px 0}
+.mark .mh{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+.mark .tags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.mark .tags .chip{min-height:30px;font-size:13px;padding:3px 10px}
+.mark .tags .chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.mark textarea,#oddMemo{width:100%;min-height:44px;font:inherit;font-size:15px;border:2px solid var(--ink);border-radius:10px;padding:6px 8px;box-sizing:border-box}
 #play{background:var(--ink);color:var(--bg);min-width:132px;min-height:56px;font-size:17px;border-radius:99px}
 @keyframes pulse{50%{transform:scale(.94)}}
 .link{border:none;text-decoration:underline;font-weight:700;color:var(--sub);padding:6px}
@@ -196,7 +207,7 @@ input[type=range]{width:100%;accent-color:var(--nose2);height:28px;margin:0}
   <div id="mainRow">
     <button id="percBtn" class="round" aria-label="ボイパを録音">🥁<small>ボイパ</small></button>
     <button id="rec" aria-label="録音">● 歌う</button>
-    <div id="playRow" class="hidden"><button id="play">▶ 演奏</button></div>
+    <div id="playRow" class="hidden"><button id="play">▶ 演奏</button><button id="oddBtn" aria-label="ここ変（気になった所を記録）"><b>🤔</b>ここ変</button></div>
     <button id="moreBtn" class="round" aria-label="そのほか（ファイル・書き出し）" aria-expanded="false">⋯<small>ほか</small></button>
   </div>
 
@@ -206,6 +217,7 @@ input[type=range]{width:100%;accent-color:var(--nose2);height:28px;margin:0}
   </div>
 </section>
 
+<div id="toast" aria-live="polite"></div>
 <div id="sheet" class="hidden" role="dialog" aria-label="そのほかの操作">
   <div class="sheetIn">
     <div class="sheetHead"><b>そのほか</b><button id="sheetClose" class="link" aria-label="閉じる">閉じる</button></div>
@@ -213,6 +225,14 @@ input[type=range]{width:100%;accent-color:var(--nose2);height:28px;margin:0}
     <div class="row">
       <button id="pickBtn" class="chip">鼻歌の録音を選ぶ</button><input id="file" type="file" accept="audio/*,.m4a,.mp3,.wav" class="hidden">
       <button id="percPick" class="chip">ボイパの録音を選ぶ</button><input id="percFile" type="file" accept="audio/*,.m4a,.mp3,.wav" class="hidden">
+    </div>
+    <div id="oddBox" class="hidden">
+      <h3>気になった所（ここ変）</h3>
+      <p class="note" id="oddNone">演奏中に「🤔 ここ変」を押すと、ここに並びます。</p>
+      <div id="oddList"></div>
+      <textarea id="oddMemo" placeholder="全体の感想（なくてもOK）"></textarea>
+      <div class="row" style="margin-top:8px"><button id="oddSend" class="chip">📮 Claudeに送るファイルを作る</button></div>
+      <p class="note">鼻歌の録音・設定・押した時刻・メモを1つのファイルにまとめます。チャットに添付して送ってください。</p>
     </div>
     <div id="exportBox" class="hidden">
       <h3>書き出す</h3>
@@ -284,6 +304,7 @@ async function startMic(kind, maxMs, onDone, onStarted) {
   rec.onstop = async () => {
     micStream.getTracks().forEach(t => t.stop());
     const blob = new Blob(chunks, { type: rec.mimeType || 'audio/mp4' });
+    S.lastMime = blob.type;
     onDone(await blob.arrayBuffer());
   };
   rec.onstart = () => onStarted && onStarted(ctx().currentTime);
@@ -347,7 +368,7 @@ $('file').onchange = async e => {
   S.pendingGrid = null;
   const f = e.target.files[0]; if (!f) return;
   stopPlay(); loadSounds().catch(() => {});
-  handleAudio(await f.arrayBuffer());
+  handleAudio(await f.arrayBuffer(), f.type || 'audio/mp4');
   e.target.value = '';
 };
 
@@ -370,7 +391,8 @@ function trimSilence(c, buf) {
   ch.forEach((d, k) => out.getChannelData(k).set(d.subarray(c0, c1)));
   return { buf: out, cut: c0 / sr };
 }
-async function handleAudio(ab) {
+async function handleAudio(ab, mime) {
+  S.rawAudio = { ab: ab.slice(0), mime: mime || S.lastMime || 'audio/mp4' }; S.marks = []; renderMarks();
   S.mode = 'thinking';
   say('ふむふむ…', 'あなたの鼻歌を、大げさにしています');
   try {
@@ -419,7 +441,7 @@ async function handleAudio(ab) {
     if (!$('prog').classList.contains('hidden')) say('楽団が楽譜を読んでいます…', '音源を読み込み中です');
     await loadSounds();
     S.mode = 'ready';
-    ['playRow', 'knobRow', 'exportBox', 'modeRow'].forEach(id => $(id).classList.remove('hidden'));
+    ['playRow', 'knobRow', 'exportBox', 'modeRow', 'oddBox'].forEach(id => $(id).classList.remove('hidden'));
     showKey();
     const kn = (Hana.NAMES_S[S.key.tonic]) + (S.key.mode === 'major' ? ' の長調' : ' の短調');
     const mt = !S.meter && !S.grid ? `${S.nt.bpb}拍子（自動。違えば下で選べます）` : `${S.nt.bpb}拍子`;
@@ -613,6 +635,58 @@ $('tune').oninput = () => {
   const v = +$('tune').value; $('tuneOut').textContent = v === 100 ? 'MAX' : v;
 };
 $('tune').onchange = () => { if (!S.notes && !S.drumsOnly) return; const was = S.playing; stopPlay(); rebuild(); if (was) play(); };
+
+/* ---------- ここ変（気になった所の記録） ---------- */
+const ODD_TAGS = ['音が違う', 'リズムが違う', '和音が変', '楽器が変', 'うるさい', '小さい', '鼻歌とずれる'];
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 1600); }
+const fmtT = t => { const s = Math.max(0, t); return Math.floor(s / 60) + ':' + String((s % 60).toFixed(1)).padStart(4, '0'); };
+$('oddBtn').onclick = () => {
+  if (!S.playing) { openSheet(true); $('oddBox').scrollIntoView({ block: 'start' }); return; }
+  const t = ctx().currentTime - S.t0;
+  if (t < 0) return;
+  (S.marks = S.marks || []).push({ t, tags: [], memo: '' });
+  renderMarks(); toast(`🤔 ${fmtT(t)} を記録（メモは「⋯ほか」で）`);
+};
+function renderMarks() {
+  const list = $('oddList'); if (!list) return; list.textContent = '';
+  const ms = S.marks || [];
+  $('oddNone').classList.toggle('hidden', ms.length > 0);
+  $('oddBtn').innerHTML = '<b>🤔</b>' + (ms.length ? `ここ変 ${ms.length}` : 'ここ変');
+  ms.forEach((m, i) => {
+    const d = document.createElement('div'); d.className = 'mark';
+    const h = document.createElement('div'); h.className = 'mh'; h.textContent = `${i + 1}. ${fmtT(m.t)}`;
+    const del = document.createElement('button'); del.className = 'link'; del.textContent = '消す'; del.onclick = () => { ms.splice(i, 1); renderMarks(); };
+    h.append(del); d.append(h);
+    const tg = document.createElement('div'); tg.className = 'tags';
+    ODD_TAGS.forEach(k => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = k; b.setAttribute('aria-pressed', m.tags.includes(k));
+      b.onclick = () => { const j = m.tags.indexOf(k); if (j < 0) m.tags.push(k); else m.tags.splice(j, 1); b.setAttribute('aria-pressed', j < 0); }; tg.append(b); });
+    d.append(tg);
+    const ta = document.createElement('textarea'); ta.placeholder = 'メモ（例：ここは「ソ」で歌った）'; ta.value = m.memo; ta.oninput = () => { m.memo = ta.value; };
+    d.append(ta); list.append(d);
+  });
+}
+function b64(ab) { const u = new Uint8Array(ab); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+$('oddSend').onclick = async () => {
+  if (!S.song) { toast('先に曲を作ってください'); return; }
+  const I = S.song.INTRO || 0, N = S.notes || [];
+  const near = t => N.map((x, i) => ({ i, at: +(x.t + I).toFixed(2) })).filter(o => o.at > t - 2.5 && o.at < t + 0.5).map(o => o.i);
+  const rep = {
+    app: '鼻カラ交響曲', kind: 'ここ変レポート', ver: 1, created: new Date().toISOString(), ua: navigator.userAgent,
+    page: location.href,
+    settings: { theme: S.theme, meter: S.meter, auto: S.auto, key: S.key, autoKey: S.autoKey, tune: +$('tune').value, humOn: $('humSw').checked,
+      click: S.click, grid: S.grid, beatbox: typeof BEATBOX !== 'undefined' ? BEATBOX : null },
+    song: { INTRO: I, total: S.song.total, tune: S.song.tune, bpm: S.nt && S.nt.bpm, bpb: S.nt && S.nt.bpb },
+    notes: N.map(x => ({ t0: +(x.t0 ?? x.t).toFixed(3), d0: +(x.d0 ?? x.d).toFixed(3), t: +x.t.toFixed(3), d: +x.d.toFixed(3), sung: +((x.pf0 ?? x.pf) + (x.tune || 0)).toFixed(2), m: x.m, drift: x.drift || 0 })),
+    marks: (S.marks || []).map(m => ({ t: +m.t.toFixed(2), tags: m.tags, memo: m.memo, near: near(m.t) })),
+    memo: $('oddMemo').value,
+    audio: S.rawAudio ? { mime: S.rawAudio.mime, b64: b64(S.rawAudio.ab) } : null
+  };
+  const d = new Date(), stamp = `${d.getMonth() + 1}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+  const file = new File([JSON.stringify(rep)], `hanakara_kokohen_${stamp}.json`, { type: 'application/json' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: '鼻カラ交響曲 ここ変レポート' }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove();
+  toast('ファイルを保存しました');
+};
 
 /* ---------- 演奏 ---------- */
 async function play() {
