@@ -1074,8 +1074,13 @@ const Hana = (() => {
     motif.forEach(x => ictus.push({ t: 0.9 + (x.t - motif[0].t) * mScale, w: 0.45 }));
     ictus.push({ t: E + INTRO, w: 1.6 }, { t: 0.15, w: 0.4 });
     ictus.sort((a, b) => a.t - b.t);
-    const humSeg = amount > 0.02 ? notes.map(x => ({ src: Math.max(0, x.t0 - 0.03), dur: x.d0 + 0.06, at: x.t - 0.03,
-      rate: Math.pow(2, (x.m - x.pf) * clamp((amount - 0.5) * 2, 0, 1) / 12) })) : null;
+    // 鼻歌の各音の高さ：歌い手の基準の高さ（gT）にそろえ、途中のゆっくりしたずれ（drift）も戻す。
+    // 補正が50より上なら、さらに直した音へ近づける。これで楽団と鼻歌の音がぶつからない
+    const gT = median(notes.map(x => x.tune || 0)), kk = clamp((amount - 0.5) * 2, 0, 1);
+    const humSeg = amount > 0.02 ? notes.map(x => {
+      const sung = (x.pf0 ?? x.pf) + (x.tune || 0), want = x.pf + kk * (x.m - x.pf) + gT;
+      return { src: Math.max(0, x.t0 - 0.03), dur: x.d0 + 0.06, at: x.t - 0.03, rate: Math.pow(2, clamp(want - sung, -3, 3) / 12) };
+    }) : null;
     fills.forEach(f => f.notes.forEach(x => ictus.push({ t: x.t + INTRO, w: 0.45 })));
     ictus.sort((a, b) => a.t - b.t);
     const sections = [];
@@ -1083,7 +1088,7 @@ const Hana = (() => {
     fills.filter(f => f.long).forEach(f => sections.push({ label: '間奏', beat: nt ? nt.beatOf(f.st) : 0, t: f.st + INTRO }));
     sections.sort((a, b) => a.t - b.t);
     if (sections.length && codaEnd > endT) sections.push({ label: '後奏', beat: nt.beatOf(endT + 0.45), t: endT + 0.45 + INTRO });
-    return { sections, drumMarks, humSeg, ev, INTRO, total: E + L + INTRO + 1.5, ictus, climax, inten, endT: E + INTRO, climaxT: ph[climax][0].t + INTRO };
+    return { tune: gT, sections, drumMarks, humSeg, ev, INTRO, total: E + L + INTRO + 1.5, ictus, climax, inten, endT: E + INTRO, climaxT: ph[climax][0].t + INTRO };
   }
   // 旋律のない「ボイパだけ」の録音 → ボイパを主役にした壮大な曲（和音は i→VI→III→VII を繰り返す）
   function arrangeDrumsOnly(drums, amount = 0.5, kit = 'sodai') {
@@ -1194,11 +1199,14 @@ const Hana = (() => {
     return { dry, revIn, master };
   }
   // 録音の長さより長く伸ばす音は、持続部分からずらして重ね直す（ループ再生を使わない：Safari のMP3の無音対策）
+  /* 歌い手の音の高さの基準（ピアノの鍵盤からのずれ、±半音の半分まで）。楽団もこの高さで鳴らし、
+     鼻歌と重ねたときに音がにごらない（＝調が変わったように聞こえない）ようにする */
+  const TUNE = { rate: 1 };
   function voice(ctx, g, e, t0, sources) {
     const regs = pickRegions(e.inst, e.m, e.v);
     regs.forEach(r => {
       const buf = cache[r.f]; if (!buf) return;
-      const rate = PERC.includes(e.inst) ? 1 : Math.pow(2, (e.m - r.c) / 12);
+      const rate = PERC.includes(e.inst) ? 1 : Math.pow(2, (e.m - r.c) / 12) * TUNE.rate;
       const peak = r.g * LEVEL[e.inst] * Math.pow(e.v, 1.5) * (regs.length > 1 ? 1 / Math.sqrt(regs.length) : 1) * (e.lead ? 1.9 : 1);
       const st = t0 + e.t, a = Math.max(0.002, e.a), end = st + e.d;
       const out = ctx.createGain(); out.gain.value = 1;
@@ -1296,7 +1304,7 @@ const Hana = (() => {
       re[n] = 2 * a; im[n] = 2 * b; }
     return (ctx.__chip = { p12: pulse(0.125), p25: pulse(0.25), p50: pulse(0.5), tri: ctx.createPeriodicWave(re, im), noise: nb });
   }
-  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12) * TUNE.rate;
   function chipPlay(ctx, g, C, t0, sources) {
     const W = chipWaves(ctx), now = ctx.currentTime, only = chipPlay.only || null;
     if (only) C = { lead: only.includes('lead') ? C.lead : [], arp: only.includes('arp') ? C.arp : [], bass: only.includes('bass') ? C.bass : [], drums: only.includes('drums') ? C.drums : [] };
@@ -1366,6 +1374,7 @@ const Hana = (() => {
   }
   const near12 = m => { while (m < 45) m += 12; while (m > 57) m -= 12; return m; };
   function playEv(ctx, g, song, t0, sources) {
+    TUNE.rate = Math.pow(2, (song.tune || 0) / 12);
     if (song.chip) chipPlay(ctx, g, song.chip, t0, sources);
     else song.ev.forEach(e => voice(ctx, g, e, t0, sources));
   }
