@@ -265,6 +265,9 @@ function loadSounds() {
 loadSounds();
 /* ---------- 録音 ---------- */
 let rec = null, chunks = [], recTimer = 0, micStream = null, analyser = null, recKind = '';
+/* ボイパ機能のスイッチ。false の間は、鼻歌の中の打音を拾わず、ボイパのボタン類も隠す（2026-12-04 ユーザー判断：いったん全部オフで試す） */
+const BEATBOX = false;
+if (!BEATBOX) ['percBtn', 'percPick', 'calBox'].forEach(id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; });
 const REC_BTN = { hum: ['rec', '● 歌う'], perc: ['percBtn', '🥁<small>ボイパ</small>'] };
 // マイク録音（kind：hum＝鼻歌、perc＝ボイパ、それ以外＝覚えさせる音）。終わると onDone に音声を渡す
 async function startMic(kind, maxMs, onDone, onStarted) {
@@ -385,7 +388,7 @@ async function handleAudio(ab) {
     let notes = Hana.notesFromPitch(tr);
     // 鼻歌の中に混ぜたボイパ（ドン・パン・ツ）を拾う。拾った打音と重なる短い音は、歌の音から外す
     let mixed = [], all = [];
-    try { all = await HanaPerc.analyze(S.humBuf, { pitch: tr, model: percModel() }); mixed = HanaPerc.fromHum(all); } catch (e) {}
+    if (BEATBOX) try { all = await HanaPerc.analyze(S.humBuf, { pitch: tr, model: percModel() }); mixed = HanaPerc.fromHum(all); } catch (e) {}
     // スピーカーから録音に入ったクリック音を、ボイパの「ツ」と取り違えないように除く
     if (S.grid) { const spb = 60 / S.grid.bpm; mixed = mixed.filter(h => !((h.type === 'hat' || h.type === 'open') && Math.abs(((h.t - S.grid.t0) / spb) - Math.round((h.t - S.grid.t0) / spb)) * spb < 0.08)); }
     if (mixed.length >= 6) notes = Hana.removePercNotes(notes, mixed);
