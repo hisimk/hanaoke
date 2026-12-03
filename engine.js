@@ -214,6 +214,17 @@ const Hana = (() => {
       if (okL && (!okR || L.d <= R.d)) { L.d = x.t + x.d - L.t; out.splice(i, 1); i--; }
       else if (okR) { R.d = R.t + R.d - x.t; R.t = x.t; out.splice(i, 1); i--; }
     }
+    /* とても短い音（0.09秒未満）で、前後の音にすき間なくくっついているものは、歌い出しの子音（テッ・タッ）や
+       音の変わり目で測った高さが一瞬ぶれたもの。となりの長い方の音の一部とみなす（「音が詰まりすぎ」の対策、2026-12-04） */
+    if (notesFromPitch.blip !== false) for (let i = 0; i < out.length; i++) {
+      const x = out[i]; if (x.d >= (notesFromPitch.blipLen || 0.09) || out.length < 3) continue;
+      const L = out[i - 1], R = out[i + 1];
+      const okL = L && x.t - (L.t + L.d) < 0.04, okR = R && R.t - (x.t + x.d) < 0.04;
+      if (!okL && !okR) continue;
+      const toL = okL && (!okR || Math.abs(L.pf - x.pf) <= Math.abs(R.pf - x.pf));
+      if (toL) { L.d = x.t + x.d - L.t; } else { R.d = R.t + R.d - x.t; R.t = x.t; }
+      out.splice(i, 1); i--;
+    }
     // 1オクターブ上（または下）に読んでしまった音を直す：声の倍音を拾うと、ちょうど12半音ずれて読める。
     // 前後3音ずつの真ん中の高さから8半音以上離れていて、12半音ずらすと6半音以内に収まる音は、ずらして読む
     for (let it = 0; it < 2; it++) out.forEach((x, i) => {
@@ -246,7 +257,7 @@ const Hana = (() => {
     for (let i = 0; i < 12; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; }
     return n / Math.sqrt(da * db + 1e-9);
   }
-  function detectKey(notes) {
+  function detectKey(notes, onlyMode = null) {     // onlyMode：長調だけ／短調だけで一番合う調を探す
     // 音名の分布：半音の境目あたりで歌った音（例：ドとシのあいだ）は、両方の音名に分けて数える
     const h = new Array(12).fill(0);
     notes.forEach(x => {
@@ -258,6 +269,7 @@ const Hana = (() => {
     if (notes.length) { const L = notes[notes.length - 1], F = notes[0]; h[pcOf(Math.round(L.pf ?? L.m))] += 0.6; h[pcOf(Math.round(F.pf ?? F.m))] += 0.3; }
     let best = { s: -9 };
     for (let k = 0; k < 12; k++) for (const [mode, prof] of [['major', MAJ], ['minor', MIN]]) {
+      if (onlyMode && mode !== onlyMode) continue;
       // Krumhansl の調の型との相関 ＋ 調の音に入る割合（短いメロディでは相関だけだと、主音の近い別の調と取り違えやすい）
       const sc = (mode === 'major' ? [0, 2, 4, 5, 7, 9, 11] : [0, 2, 3, 5, 7, 8, 10, 11]).map(i => (i + k) % 12);
       const tot = h.reduce((a, b) => a + b, 0) || 1, inS = sc.reduce((a, pc) => a + h[pc], 0) / tot;
@@ -1745,10 +1757,13 @@ const Hana = (() => {
     }
     const base0 = tempos[0];
     const hyps = []; meters.forEach(m => tempos.forEach(b => modes.forEach(md => hyps.push({ meter: m, bpm: b, mode: md, r32: !opts.grid && Math.abs(Math.log2(b / base0 / 1.5)) < 0.05 || Math.abs(Math.log2(b * 1.5 / base0)) < 0.05 }))));
+    /* 長調・短調それぞれで一番合う主音を使う（同じ主音のまま長調⇔短調にすると、音階の音が変わり、旋律の音まで変えてしまう。
+       たいていは「平行調」＝同じ音を使う別の主音が正解。例：A#短調 ⇔ C#長調） */
+    const keyFor = md => md === key0.mode ? key0 : (() => { const k = detectKey(notes0, md); return { tonic: k.tonic, mode: md }; })();
     const results = [];
     for (let h = 0; h < hyps.length; h++) {
       if (Date.now() - t0 > LIMIT) break;
-      const hy = hyps[h], key = { tonic: key0.tonic, mode: hy.mode };
+      const hy = hyps[h], key = keyFor(hy.mode);
       const notes = notes0.map(x => ({ ...x }));
       const nt = applyCorrection(notes, key, amount, drumOn, { meter: hy.meter, grid: opts.grid, bpmLo: hy.bpm - 4, bpmHi: hy.bpm + 4 });
       const B = nt.bpb;
@@ -1785,7 +1800,7 @@ const Hana = (() => {
       const period = ac(len8, 2 * B) + ac(len8, 4 * B) + ac(on8, 2 * B) + ac(on8, 4 * B);
       // 3:2（1.5倍・2/3倍）のテンポは、拍の取り違えのことが多いので少しだけ選びにくくする
       const score = 2 * period + 0.3 * lift + 2 * chordFit + 1.5 * rep - cx - 2 * (out / tot) + 3 * drumFit - (hy.r32 ? (deepRead.p32 ?? 0.4) : 0);
-      results.push({ ...hy, bpm: nt.bpm, score, lift, period, chordFit, rep, cx, drumFit, outScale: out / tot });
+      results.push({ ...hy, tonic: key.tonic, bpm: nt.bpm, score, lift, period, chordFit, rep, cx, drumFit, outScale: out / tot });
       if (onProgress) onProgress((h + 1) / hyps.length, results[results.length - 1]);
       await new Promise(r => setTimeout(r, 0));          // 画面を止めないよう、1通りごとに一息
     }

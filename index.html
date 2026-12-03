@@ -433,7 +433,7 @@ async function handleAudio(ab, mime) {
         meter: S.meter || (S.grid ? S.grid.bpb : 0),
         grid: S.grid ? { bpm: S.grid.bpm, t0: S.grid.t0 } : undefined
       }, p => { $('bubble').querySelector('small') && ($('bubble').querySelector('small').textContent = `拍子・テンポ・長調／短調の組み合わせを比べています（${Math.round(p * 100)}%）`); });
-      if (deep.best) { S.auto = deep.best; S.key = { tonic: S.key.tonic, mode: deep.best.mode }; S.autoKey = S.key; }
+      if (deep.best) { S.auto = deep.best; S.key = { tonic: deep.best.tonic ?? S.key.tonic, mode: deep.best.mode }; S.autoKey = S.key; }
     } catch (e) { console.warn(e); }
     if (mixed.length >= 6) S.drums = { events: mixed, mode: 'take', inHum: true };
     else if (S.drums && S.drums.mode === 'take') S.drums = S.percTake ? { events: S.percTake, mode: 'loop' } : null;   // 先に録ったボイパは、曲全体に敷く
@@ -573,7 +573,9 @@ function showKey() {
 $('modeBtn').onclick = () => {
   if (!S.notes || S.drumsOnly) return;
   const mode = S.key.mode === 'major' ? 'minor' : 'major';
-  S.key = { ...S.key, mode }; showKey();
+  // 同じ音を使う調（平行調）の中から、その長調／短調で一番合う主音を選ぶ。主音をそのままにすると音階が変わり、旋律の音まで変わってしまう
+  const k = Hana.detectKey(S.notes, mode);
+  S.key = { tonic: k.tonic, mode }; showKey();
   const was = S.playing; stopPlay(); rebuild(); if (was) play();
   say(mode === 'major' ? '明るく（長調で）読み直しました。' : '暗く（短調で）読み直しました。', 'もう一度押すと戻ります。補正が強いほど旋律もその調に寄ります');
 };
