@@ -955,7 +955,7 @@ document.querySelectorAll('#themeRow .chip:not(.locked)').forEach(b => b.onclick
   if (!S.notes && !S.drumsOnly) return;
   const was = S.playing; stopPlay(); rebuild(); if (was) play();
 });
-window.__S = S;   // テスト用
+window.__S = S; window.__handleAudio = (ab, mime) => handleAudio(ab, mime);   // テスト用
 }
 </script>
 </body>

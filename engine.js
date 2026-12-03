@@ -1088,6 +1088,13 @@ const Hana = (() => {
     fills.filter(f => f.long).forEach(f => sections.push({ label: '間奏', beat: nt ? nt.beatOf(f.st) : 0, t: f.st + INTRO }));
     sections.sort((a, b) => a.t - b.t);
     if (sections.length && codaEnd > endT) sections.push({ label: '後奏', beat: nt.beatOf(endT + 0.45), t: endT + 0.45 + INTRO });
+    /* 伴奏の音を拍の格子（16分音符）にそろえる。歌の出だしの時刻に合わせて鳴らす和音・低音が、
+       拍で刻む伴奏と少しずれて「リズムが合っていない」と聞こえていた（2026-12-04 ユーザーの録音で確認） */
+    if (nt && nt.beatOf && !arrange.noSnap) ev.forEach(e => {
+      if (e.lead || e.t < INTRO - 1e-6 || e.inst === 'tmp' || e.inst === 'roll') return;
+      const b = nt.beatOf(e.t - INTRO), bq = Math.round(b * 4) / 4;
+      if (Math.abs(b - bq) > 0.02) { const nt2 = nt.timeOf(bq) + INTRO; e.d = Math.max(0.05, e.d + e.t - nt2); e.t = nt2; }
+    });
     return { tune: gT, sections, drumMarks, humSeg, ev, INTRO, total: E + L + INTRO + 1.5, ictus, climax, inten, endT: E + INTRO, climaxT: ph[climax][0].t + INTRO };
   }
   // 旋律のない「ボイパだけ」の録音 → ボイパを主役にした壮大な曲（和音は i→VI→III→VII を繰り返す）
