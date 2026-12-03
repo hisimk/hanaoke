@@ -1453,10 +1453,11 @@ const Hana = (() => {
     const grid = opts.grid;                     // クリックを聞きながら録音した場合：テンポと1拍目の時刻が分かっている
     if (grid) {
       // 録音の始まりの時刻のずれ（数十ミリ秒）だけ、音の出だしに合わせて微調整する
-      const b = 60 / grid.bpm, e8 = b / 2;
-      for (let ph = grid.t0 - 0.09; ph <= grid.t0 + 0.09; ph += 0.004) {
-        let s = 0; on.forEach((t, i) => { const dv = Math.abs(((t - ph + e8 / 2) % e8 + e8) % e8 - e8 / 2); s += W[i] * Math.exp(-((dv / 0.05) ** 2)); });
-        s -= Math.abs(ph - grid.t0) * 4;
+      /* 録音の始まりの時刻はスマホによって0.1〜0.3秒ほどずれることがある。半拍ぶんまで探し、
+         「拍の表」に音が一番よく乗る位置を選ぶ（8分の裏に合わせてしまうと、全部の音が半拍ずれて読まれる） */
+      const b = 60 / grid.bpm, e8 = b / 2, fit = (ph, P, w) => { let s = 0; on.forEach((t, i) => { const dv = Math.abs(((t - ph + P / 2) % P + P) % P - P / 2); s += W[i] * Math.exp(-((dv / w) ** 2)); }); return s; };
+      for (let ph = grid.t0 - b / 2; ph <= grid.t0 + b / 2; ph += 0.004) {
+        const s = fit(ph, e8, 0.05) + fit(ph, b, 0.06) - Math.abs(ph - grid.t0) * 2;
         if (!best || s > best.s) best = { s, bpm: grid.bpm, ph };
       }
     } else for (let bpm = opts.bpmLo || 55; bpm <= (opts.bpmHi || 180); bpm += 1) {
@@ -1501,7 +1502,8 @@ const Hana = (() => {
     //   「前の音からの間隔の自然さ（1拍・半拍・2拍・付点…がよくある）」をまとめて見て、並び全体で一番もっともらしいものを選ぶ（動的計画法）。
     //   （楽譜らしさのモデルを入れると採譜の精度が大きく上がり、特にリズムの制約が効くという研究：西鍬ら ISMIR 2017）
     const raw = notes.map(x => tob(x.t));
-    const RC = notate.cfg || { sig: 0.2, wPos: 1, wIoi: 2 };
+    // クリックを聞きながら歌った場合は、歌ったタイミングをより信じる（よくあるリズムへ寄せる力を弱める）
+    const RC = notate.cfg || (grid ? { sig: 0.2, wPos: 0.6, wIoi: 1 } : { sig: 0.2, wPos: 1, wIoi: 2 });
     const FR = [[0, 0, 1], [0.5, 0.15, 2], [0.25, 0.45, 4], [0.75, 0.45, 4], [1 / 3, 0.6, 3], [2 / 3, 0.6, 3]];   // [拍の中の位置, 不自然さ, 分割]
     const IOI = [[1, 0], [0.5, 0.05], [2, 0.12], [1.5, 0.2], [0.25, 0.3], [3, 0.25], [4, 0.3], [0.75, 0.45], [2.5, 0.45], [1 / 3, 0.45], [2 / 3, 0.55], [3.5, 0.6], [1.25, 0.7], [1.75, 0.7]];
     const ioiCost = d => { let best = 1.0; IOI.forEach(([v, c]) => { if (Math.abs(d - v) < 1e-6) best = c; }); return d > 4 ? 0.3 : best; };
@@ -1580,7 +1582,7 @@ const Hana = (() => {
       const s = q[i].pos - start;
       const nextS = i < notes.length - 1 ? q[i + 1].pos - start : Infinity;
       let e = Math.round((tob(x.t + x.d) - start) * 4) / 4;
-      if (nextS - e < 1.5) e = nextS;                         // 次の音まで1.5拍未満のすき間は詰める（息つぎで短く歌っても、楽譜ではつながった音）
+      if (nextS - e < (grid ? 0.75 : 1.5)) e = nextS;         // 次の音まで1.5拍未満のすき間は詰める（息つぎで短く歌っても、楽譜ではつながった音）。クリックありなら休みは意図とみなし、0.75拍未満だけ詰める
       e = Math.min(e, nextS); if (e <= s) e = s + Math.min(0.25, nextS - s);
       return { s, e, div: q[i].div };
     });

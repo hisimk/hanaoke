@@ -312,7 +312,9 @@ $('rec').onclick = async () => {
   const bpb0 = S.meter || 4, nCount = 2 * bpb0;
   const ok = await startMic('hum', 42000 + Math.round(nCount * 60000 / S.click.bpm), handleAudio, recT0 => {
     const c = ctx(), spb = 60 / S.click.bpm, first = c.currentTime + 0.35, bpb = bpb0;
-    S.pendingGrid = { bpm: S.click.bpm, bpb, down: first + nCount * spb, recT0 };
+    // 耳に届くクリックは、鳴らした時刻より出力の遅れの分だけ遅い（Bluetoothイヤホンだと0.2秒以上のことも）。歌はそれに合わせて遅れるので足しておく
+    const outLat = (c.outputLatency || 0) + (c.baseLatency || 0);
+    S.pendingGrid = { bpm: S.click.bpm, bpb, down: first + nCount * spb + outLat, recT0 };
     metroRun({ start: first, i0: -nCount, onClick: i => {
       if (S.mode !== 'recording') return;
       if (i < 0) { const k = i + nCount, bar = Math.floor(k / bpb) + 1, beat = k % bpb + 1;
