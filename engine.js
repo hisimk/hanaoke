@@ -160,7 +160,11 @@ const Hana = (() => {
     // 歌っているうちに全体の高さが半音以上ゆっくり下がる（上がる）ことがある（伴奏なしで歌うと誰でも起きる）。
     // 「ずれ」は0.5で一周してしまうので、前の音のずれとつながるように1単位ずつ足し引きして、ゆっくりした変化として追いかける
     if (notesFromPitch.unwrap === true) for (let i = 1; i < devs.length; i++) { while (devs[i] - devs[i - 1] > 0.5) devs[i] -= 1; while (devs[i] - devs[i - 1] < -0.5) devs[i] += 1; }
-    out.forEach((x, i) => { x.pf -= devs[i]; x.tune = devs[i]; });
+    /* 2026-12-04 ユーザーの直し（採譜ラボ）で分かったこと：音ごとに「半音の格子からのずれ」を出して引くと、
+       歌い手が0.4〜0.6半音ずれて歌った所で、半音の上下を逆に読んでしまう（38音中 正しいのは13音だった）。
+       ずれを引かず、歌った高さのまま丸める方が正しい（28音）。ゆっくりしたずれは、調を手がかりにする retune が補正50以上で追いかける */
+    if (notesFromPitch.localTune) out.forEach((x, i) => { x.pf -= devs[i]; x.tune = devs[i]; });
+    else out.forEach(x => { x.tune = 0; });
     for (let i = 1; i < out.length - 1; i++) {
       const a = out[i - 1].pf, b = out[i].pf, c = out[i + 1].pf;
       if (Math.abs(b - a) > 9 && Math.abs(b - c) > 9 && out[i].d < 0.25) out[i].pf += (b > a ? -12 : 12);
@@ -205,6 +209,16 @@ const Hana = (() => {
       for (let k = i; k < j; k++) if (Math.sign(out[k + 1].pf - out[k].pf) !== dir) mono = false;
       if (!mono) continue;
       T.d = T.t + T.d - out[i].t; T.t = out[i].t; out.splice(i, j - i);
+    }
+    /* フレーズの歌い終わりの「落とし」（音を切るときに下へ落ちる）：後ろが休みで、0.2秒未満の短い音が下がりながらすき間なく続くものは、
+       その前のしっかりした音の一部とみなす（2026-12-04 ユーザーの直し：ド・シ・ラ# → ド1つ） */
+    if (notesFromPitch.falloff !== false) for (let j = out.length - 1; j > 0; j--) {
+      const gapR = j < out.length - 1 ? out[j + 1].t - (out[j].t + out[j].d) : 9;
+      if (gapR <= 0.12 || out[j].d >= 0.2) continue;
+      let i = j; while (i > 0 && out[i].d < 0.2 && out[i].t - (out[i - 1].t + out[i - 1].d) < 0.05 && out[i].pf <= out[i - 1].pf + 0.3) i--;
+      if (i === j || out[i].d < 0.17) continue;
+      const T = out[i]; if (T.pf - out[j].pf < 0.5) continue;
+      T.d = out[j].t + out[j].d - T.t; out.splice(i + 1, j - i); j = i;
     }
     // 同じ高さのまま、ごく短く切れた断片（0.17秒未満・すき間なし・0.6半音以内）は、となりの音の一部とみなす
     for (let i = 0; i < out.length; i++) {
@@ -1800,7 +1814,7 @@ const Hana = (() => {
       const ac = (v, L) => { const mu = v.reduce((a, b) => a + b, 0) / v.length; let s1 = 0, c = 0, vv = 0; for (let k = 0; k + L < v.length; k++) { s1 += (v[k] - mu) * (v[k + L] - mu); c++; } v.forEach(x => vv += (x - mu) ** 2); return c && vv ? (s1 / c) / (vv / v.length) : 0; };
       const period = ac(len8, 2 * B) + ac(len8, 4 * B) + ac(on8, 2 * B) + ac(on8, 4 * B);
       // 3:2（1.5倍・2/3倍）のテンポは、拍の取り違えのことが多いので少しだけ選びにくくする
-      const score = 2 * period + 0.3 * lift + 2 * chordFit + 1.5 * rep - cx - 2 * (out / tot) + 3 * drumFit - (hy.r32 ? (deepRead.p32 ?? 0.4) : 0);
+      const score = 2 * period + 0.3 * lift + 2 * chordFit + 1.5 * rep - cx - 2 * (out / tot) + 3 * drumFit - (hy.r32 ? (deepRead.p32 ?? 0.4) : 0) + (key.tonic === key0.tonic && key.mode === key0.mode ? (deepRead.pKey ?? 0.3) : 0);   // 調の判定（主音らしさ・歌い出しと歌い終わり）で一番の調を少し優先。同じ音を使う長調・短調は、和音だけでは差がつかないため
       results.push({ ...hy, tonic: key.tonic, bpm: nt.bpm, score, lift, period, chordFit, rep, cx, drumFit, outScale: out / tot });
       if (onProgress) onProgress((h + 1) / hyps.length, results[results.length - 1]);
       await new Promise(r => setTimeout(r, 0));          // 画面を止めないよう、1通りごとに一息
