@@ -274,17 +274,25 @@ const Hana = (() => {
   /* 「どの7つの音（音階）で歌っているか」を、歌の高さのゆっくりしたずれも許しながら一番よく合うもので選ぶ（2026-12-05）。
      音程が0.5〜1半音ふらつく歌い方でも、ずれを追いかけながら当てはめると、正しい音階が選ばれやすい（採譜ラボの直しで確認）。
      結果：長調の主音（0〜11）。同じ音を使う短調の主音は ＋9 */
-  const famCache = new WeakMap();
+  const famCache = new WeakMap(), rankCache = new WeakMap();
   function keyFamily(notes) {
     if (notes.length < 8 || keyFamily.off) return null;
     if (famCache.has(notes)) return famCache.get(notes);
     const cp = notes.map(x => ({ t0: x.t0 ?? x.t, d0: x.d0 ?? x.d, pf0: x.pf0 ?? x.pf }));
     // 短調は「導音」（主音の半音下）も音階に入れて比べる（短調の旋律でよく使うため）。家族は同じ音を使う長調の主音で表す
-    let best = null; for (let k = 0; k < 12; k++) for (const mode of ['major', 'minor']) { const c = retune(cp, { tonic: k, mode }, true); if (best === null || c < best.c) best = { k: mode === 'major' ? k : (k + 3) % 12, c }; }
-    famCache.set(notes, best.k); return best.k;
+    const fc = new Array(12).fill(Infinity);
+    for (let k = 0; k < 12; k++) for (const mode of ['major', 'minor']) { const c = retune(cp, { tonic: k, mode }, true), f = mode === 'major' ? k : (k + 3) % 12; fc[f] = Math.min(fc[f], c); }
+    const rank = fc.map((c, f) => ({ f, c })).sort((a, b) => a.c - b.c);
+    famCache.set(notes, rank[0].f); rankCache.set(notes, rank); return rank[0].f;
   }
-  function detectKey(notes, onlyMode = null) {     // onlyMode：長調だけ／短調だけで一番合う調を探す
-    const fam = keyFamily(notes);
+  /* 調の候補（耳で選んでもらう用）：音階の当てはまりが良い順に n 個。それぞれ長調か短調かも選んで返す */
+  function keyCandidates(notes, n = 3) {
+    keyFamily(notes); const rank = rankCache.get(notes);
+    if (!rank) { const k = detectKey(notes); return [k]; }
+    return rank.slice(0, n).map(r => { const k = detectKey(notes, null, r.f); return { tonic: k.tonic, mode: k.mode, cost: r.c }; });
+  }
+  function detectKey(notes, onlyMode = null, famForce = null) {     // onlyMode：長調だけ／短調だけで一番合う調を探す。famForce：音階の仲間を決めて選ぶ
+    const fam = famForce ?? keyFamily(notes);
     /* 歌い手の全体の基準の高さ（ピアノの音からのずれ）も一緒に探す（2026-12-05）。
        全体に0.4半音低く歌う人だと、そのまま数えると半音下の調に読んでしまうため。−0.45〜＋0.45半音を試し、調が一番よく合うずれを選ぶ */
     const offs = detectKey.noOffset ? [0] : [-0.45, -0.4, -0.35, -0.3, -0.25, -0.2, -0.15, -0.1, -0.05, 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45];
@@ -1847,6 +1855,6 @@ const Hana = (() => {
   function removePercNotes(notes, hits) {
     return notes.filter(x => !hits.some(h => Math.abs(x.t0 - h.t) < 0.08 && x.d0 < 0.24));
   }
-  return { keyFamily, setChipOnly: o => { chipPlay.only = o; }, chipify, retune, measureRide, deepRead, removePercNotes, structure, similarity, phrases, arrangeDrumsOnly, KITS, loopPattern, applyCorrection, toMono16k, pitchTrack, notesFromPitch, envelope, detectKey, correct, harmonize, chordLabel, arrange, notate, measures, spell,
+  return { keyCandidates, keyFamily, setChipOnly: o => { chipPlay.only = o; }, chipify, retune, measureRide, deepRead, removePercNotes, structure, similarity, phrases, arrangeDrumsOnly, KITS, loopPattern, applyCorrection, toMono16k, pitchTrack, notesFromPitch, envelope, detectKey, correct, harmonize, chordLabel, arrange, notate, measures, spell,
     loadMap, preload, schedule, renderOffline, wavBlob, midiBlob, musicXml, fitOctave, FIFTHS, NAMES_S, NAMES_F, scaleOf, isLoaded: () => !!MAP };
 })();

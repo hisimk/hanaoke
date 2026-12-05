@@ -32,6 +32,9 @@ canvas{display:block}
 .nc.sel{outline:3px solid var(--acc)}
 #editor{border:2px solid var(--acc);border-radius:14px;padding:8px 10px;margin:8px 0}
 #editor .row{margin:4px 0}
+.cand{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.cand b{min-width:7.5em}
+.cand.cur b::after{content:'（今これ）';color:var(--acc);font-size:12px;margin-left:4px}
 .tr{margin:8px 0}
 .tr label{display:flex;justify-content:space-between;font-weight:700;font-size:14px}
 .tr small{display:block;color:var(--sub);font-size:12px;line-height:1.35}
@@ -55,6 +58,8 @@ td{padding:2px 8px 2px 0}
   <button id="clickBtn" aria-pressed="true">クリック</button>
   <div class="seg" id="meterSeg"><button data-m="4" aria-pressed="true">4拍子</button><button data-m="3" aria-pressed="false">3拍子</button></div>
 </div>
+<div class="row"><span>歌う前に鳴らす和音</span><select id="refSel"><option value="">なし</option></select></div>
+<p class="note" id="refNote">最初の2小節の間に和音を鳴らします。その和音に合う高さで歌い始めてください（調がその和音の調に決まります）。</p>
 <div class="row" id="tempoRow"><span>テンポ <b id="bpmOut">100</b></span><input id="bpm" type="range" min="50" max="180" step="1" value="100" style="flex:1"></div>
 <div class="row">
   <button id="rec" class="main">● 歌う</button>
@@ -79,6 +84,10 @@ td{padding:2px 8px 2px 0}
   </div>
   <p class="note">灰色の線＝声の高さ（そのまま）。帯＝読み取った音。縦線＝拍（太い線は小節の頭）。帯や下の音をタップすると、その音を鳴らして直せます。</p>
   <div id="rollWrap"><canvas id="roll"></canvas></div>
+
+  <h2>🎹 調を耳で選ぶ</h2>
+  <p class="note">候補の調の和音を、あなたの声に重ねて鳴らします。一番しっくりくる（気持ち悪くない）ものを「これ」にしてください。</p>
+  <div id="cands"></div>
 
   <h2>音の並び（楽譜の代わり）</h2>
   <div id="chips"></div>
@@ -113,8 +122,8 @@ const noteName = m => DO[pc(m)] + (Math.floor(m / 12) - 1);
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 1500); }
 function say(a, b) { $('msg').innerHTML = ''; $('msg').append(a); if (b) { const s = document.createElement('small'); s.textContent = b; $('msg').append(s); } }
 function ctx() { if (!S.ctx) S.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (S.ctx.state === 'suspended') S.ctx.resume(); return S.ctx; }
-try { const o = JSON.parse(localStorage.getItem('lab-set') || '{}'); Object.assign(S, { click: o.click ?? true, meter: o.meter || 4, bpm: o.bpm || 100 }); } catch (e) {}
-const saveSet = () => { try { localStorage.setItem('lab-set', JSON.stringify({ click: S.click, meter: S.meter, bpm: S.bpm })); } catch (e) {} };
+try { const o = JSON.parse(localStorage.getItem('lab-set') || '{}'); Object.assign(S, { click: o.click ?? true, meter: o.meter || 4, bpm: o.bpm || 100, ref: o.ref ?? '' }); } catch (e) {}
+const saveSet = () => { try { localStorage.setItem('lab-set', JSON.stringify({ click: S.click, meter: S.meter, bpm: S.bpm, ref: S.ref })); } catch (e) {} };
 
 /* ---------- 設定の画面 ---------- */
 function showSet() {
@@ -126,7 +135,18 @@ $('clickBtn').onclick = () => { S.click = !S.click; showSet(); saveSet(); };
 document.querySelectorAll('#meterSeg button').forEach(b => b.onclick = () => { S.meter = +b.dataset.m; showSet(); saveSet(); });
 $('bpm').oninput = () => { S.bpm = +$('bpm').value; showSet(); beep(ctx().currentTime + 0.02, true); };
 $('bpm').onchange = saveSet;
+(() => { const sel = $('refSel'); DO.forEach((nm, i) => { if (nm.includes('#')) return; const o = document.createElement('option'); o.value = i; o.textContent = nm + '（' + Hana.NAMES_S[i] + ' 長調）'; sel.append(o); });
+  sel.value = S.ref ?? ''; sel.onchange = () => { S.ref = sel.value; saveSet(); if (S.ref !== '') chord(ctx().currentTime + 0.05, +S.ref, 1.2); }; })();
 showSet();
+
+/* ---------- 和音（基準の和音・調の聞き比べ） ---------- */
+function chord(at, tonic, dur, quality = [0, 4, 7], vol = 0.12) {   // やわらかい和音（低い根音＋3音）
+  const c = ctx(); const root = 48 + ((tonic % 12) + 12) % 12;
+  const ms = [root - 12, ...quality.map(q => { let m = root + q; while (m > 64) m -= 12; return m; })];
+  ms.forEach((m, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = i ? 'triangle' : 'sine'; o.frequency.value = 440 * Math.pow(2, (m - 69) / 12);
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol * (i ? 0.7 : 1), at + 0.06); g.gain.setValueAtTime(vol * (i ? 0.7 : 1), at + Math.max(0.1, dur - 0.15)); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g); g.connect(c.destination); o.start(at); o.stop(at + dur + 0.05); S.srcs.push(o); });
+}
 
 /* ---------- クリックと録音 ---------- */
 function beep(t, acc) { const c = ctx(), o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = acc ? 1760 : 1175;
@@ -152,11 +172,13 @@ $('rec').onclick = async () => {
   rec.onstop = async () => { stream.getTracks().forEach(t => t.stop()); const blob = new Blob(chunks, { type: rec.mimeType || 'audio/mp4' }); analyze(await blob.arrayBuffer(), blob.type, pendGrid); };
   rec.onstart = () => {
     const recT0 = c.currentTime;
-    if (!S.click) { say('♪ 聴いています…', '歌い終わったら「■ 止める」（最長40秒）'); return; }
-    const spb = 60 / S.bpm, n = 2 * S.meter, first = c.currentTime + 0.35, outLat = (c.outputLatency || 0) + (c.baseLatency || 0);
-    pendGrid = { bpm: S.bpm, bpb: S.meter, t0: first + n * spb + outLat - recT0 };
-    say('カウントのあとに歌ってください', `${S.meter}拍子・テンポ${S.bpm}。2小節カウントします`);
-    metroRun(first, -n, i => { if (S.mode !== 'recording') return; $('count').textContent = i < 0 ? String(((i + n) % S.meter) + 1) : (i === 0 ? '♪' : ''); if (i === 0) say('♪ どうぞ！', '歌い終わったら「■ 止める」（最長40秒）'); });
+    S.refUsed = null; if (!S.click) { say('♪ 聴いています…', '歌い終わったら「■ 止める」（最長40秒）'); return; }
+    const spb = 60 / S.bpm, n = 0, first = c.currentTime + 0.35, outLat = (c.outputLatency || 0) + (c.baseLatency || 0);
+    pendGrid = { bpm: S.bpm, bpb: S.meter, t0: first + outLat - recT0 };   // 最初のクリック（高い音）が1小節目の頭。いつ歌い始めてもよい
+    say('いつでも歌い始めてOK', `${S.meter}拍子・テンポ${S.bpm}。高いクリックが小節の頭。歌い終わったら「■ 止める」`);
+    if (S.ref !== '' && S.ref != null) for (let b = 0; b < 2; b++) chord(first + b * S.meter * spb, +S.ref, S.meter * spb * 0.95, [0, 4, 7], 0.16);
+    S.refUsed = S.ref !== '' && S.ref != null ? +S.ref : null;
+    metroRun(first, 0, i => { if (S.mode !== 'recording') return; $('count').textContent = String(i % S.meter + 1); });
   };
   rec.start(); S.mode = 'recording'; $('rec').classList.add('on'); $('rec').textContent = '■ 止める';
   const t0 = performance.now(); recTimer = setInterval(() => { if (performance.now() - t0 > 46000) stopRec(); }, 200);
@@ -192,14 +214,20 @@ function trimSilence(c, buf) {   // 本番のページと同じ：1秒以上の�
 async function analyze(ab, mime, grid, rerun = false) {
   stopPlay(); S.mode = 'thinking'; say('読み取っています…');
   try {
-    if (!rerun) { S.raw = { ab: ab.slice(0), mime }; S.grid0 = grid; S.fixes = S.fixesIn || {}; S.fixesIn = null; S.sel = -1; }
+    if (!rerun) { S.raw = { ab: ab.slice(0), mime }; S.grid0 = grid; S.fixes = S.fixesIn || {}; S.fixesIn = null; S.sel = -1; S.keyLock = S.refUsed != null ? { tonic: S.refUsed, mode: 'major' } : null; S.refKey = S.refUsed; S.refUsed = null; }
     const c = ctx();
     S.buf = await new Promise((res, rej) => c.decodeAudioData(S.raw.ab.slice(0), res, rej));
     S.grid = S.grid0 ? { bpm: S.grid0.bpm, bpb: S.grid0.bpb, t0: S.grid0.t0 } : null;
     const tr0 = trimSilence(c, S.buf); if (tr0.cut) { S.buf = tr0.buf; if (S.grid && !S.grid0.already) S.grid.t0 -= tr0.cut; }
-    const x = await Hana.toMono16k(S.buf);
+    let x = await Hana.toMono16k(S.buf);
     S.tr = Hana.pitchTrack(x);
     S.notes = Hana.notesFromPitch(S.tr);
+    if (S.notes.length >= 3 && S.notes[0].t0 > 1.2) {   // 声の出だしより前（クリックだけの部分）を切る
+      const cut = S.notes[0].t0 - 0.5, s0 = Math.round(cut * S.buf.sampleRate), nb = c.createBuffer(S.buf.numberOfChannels, S.buf.length - s0, S.buf.sampleRate);
+      for (let k = 0; k < S.buf.numberOfChannels; k++) nb.getChannelData(k).set(S.buf.getChannelData(k).subarray(s0));
+      S.buf = nb; if (S.grid) S.grid.t0 -= cut;
+      x = await Hana.toMono16k(S.buf); S.tr = Hana.pitchTrack(x); S.notes = Hana.notesFromPitch(S.tr);
+    }
     if (S.notes.length < 2) { S.mode = 'idle'; say('うーん、聞き取れませんでした。', 'もう少し大きめに、はっきり歌ってみてください。'); return; }
     S.autoKey = Hana.detectKey(S.notes);
     if (!S.grid) {      // クリックなし：拍子とテンポを推定
@@ -217,7 +245,7 @@ function redo() {
   const meter = S.grid ? S.grid.bpb : (S.auto ? S.auto.meter : S.meter);
   const hint = !S.grid && S.auto ? { bpmLo: S.auto.bpm - 4, bpmHi: S.auto.bpm + 4 } : {};
   S.nt = Hana.applyCorrection(S.notes, key, S.amt, null, { meter, grid: S.grid ? { bpm: S.grid.bpm, t0: S.grid.t0 } : undefined, ...hint });
-  fillKeySel(); summary(); draw(); chips();
+  fillKeySel(); summary(); draw(); chips(); cands();
 }
 
 /* ---------- 表示 ---------- */
@@ -300,6 +328,31 @@ $('edDel').onclick = () => { fx().del = !fx().del; select(S.sel); };
 $('edPlay').onclick = () => playOne(cur(S.sel).m, 0.6);
 $('edReset').onclick = () => { delete S.fixes[S.sel]; select(S.sel); };
 
+/* ---------- 調を耳で選ぶ ---------- */
+const keyName = k => Hana.NAMES_S[k.tonic] + (k.mode === 'major' ? ' 長調' : ' 短調');
+function cands() {
+  const box = $('cands'); box.textContent = '';
+  let list = Hana.keyCandidates(S.notes, 3).map(k => ({ tonic: k.tonic, mode: k.mode }));
+  if (S.keyLock && !list.some(k => k.tonic === S.keyLock.tonic && k.mode === S.keyLock.mode)) list = [S.keyLock, ...list].slice(0, 4);
+  list.forEach((k, i) => {
+    const r = document.createElement('div'); r.className = 'cand' + (S.key.tonic === k.tonic && S.key.mode === k.mode ? ' cur' : '');
+    const b = document.createElement('b'); b.textContent = (i === 0 && !S.keyLock ? '① ' : (i + 1) + ' ') + keyName(k);
+    const p = document.createElement('button'); p.textContent = '▶ 聞く'; p.onclick = () => playKey(k);
+    const u = document.createElement('button'); u.textContent = 'これ'; u.onclick = () => { S.keyLock = { ...k }; stopPlay(); redo(); toast(keyName(k) + ' にしました'); };
+    r.append(b, p, u); box.append(r);
+  });
+}
+function playKey(k) {
+  stopPlay(); const c = ctx(), t0 = c.currentTime + 0.1;
+  const cp = S.notes.map(x => ({ ...x }));
+  const meter = S.grid ? S.grid.bpb : (S.auto ? S.auto.meter : S.meter);
+  const nt = Hana.applyCorrection(cp, k, 0.5, null, { meter, grid: S.grid ? { bpm: S.grid.bpm, t0: S.grid.t0 } : undefined });
+  const H = Hana.harmonize(cp, k, { nt });
+  const s = c.createBufferSource(); s.buffer = S.buf; s.connect(c.destination); s.start(t0); S.srcs.push(s);
+  H.spans.forEach(sp => { const root = k.tonic + sp.chord.root; chord(t0 + sp.t, root, Math.max(0.2, (sp.end - sp.t)), sp.chord.tones, 0.09); });
+  S.playT0 = t0; $('pStop').classList.remove('hidden'); playhead();
+}
+
 /* ---------- 再生 ---------- */
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);
 function tone(c, m, at, dur, vol, tune = 0) {   // シンプルな音色（三角波＋少しの倍音、ピアノ風に減衰）
@@ -359,7 +412,7 @@ function b64(ab) { const u = new Uint8Array(ab); let s = ''; for (let i = 0; i <
 $('send').onclick = async () => {
   if (!S.raw) return;
   const rep = { app: '鼻カラ交響曲', kind: '採譜ラボ', ver: 1, created: new Date().toISOString(), ua: navigator.userAgent, page: location.href,
-    memo: $('memo').value, grid: S.grid0 ? { ...S.grid0, already: true, t0: S.grid ? S.grid.t0 : S.grid0.t0 } : null, amt: S.amt, key: S.key, keyLock: S.keyLock, tuning: { ...TP },
+    memo: $('memo').value, refKey: S.refKey ?? null, grid: S.grid0 ? { ...S.grid0, already: true, t0: S.grid ? S.grid.t0 : S.grid0.t0 } : null, amt: S.amt, key: S.key, keyLock: S.keyLock, tuning: { ...TP },
     nt: { bpm: S.nt.bpm, bpb: S.nt.bpb },
     notes: S.notes.map((x, i) => { const c = cur(i); return { i, t0: +x.t0.toFixed(3), d0: +x.d0.toFixed(3), sung: +c.sung.toFixed(2), read: x.m, beat: +c.s.toFixed(3), len: +(S.nt.beats[i].e - S.nt.beats[i].s).toFixed(3), fix: S.fixes[i] || null, final: c.del ? null : { m: c.m, len: c.len } }; }),
     fixes: S.fixes, audio: { mime: S.raw.mime, b64: b64(S.raw.ab) } };

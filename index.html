@@ -137,7 +137,7 @@ input[type=range]{width:100%;accent-color:var(--nose2);height:28px;margin:0}
 <main id="stage">
   <header id="brand">鼻カラ交響曲<small>〜鼻歌、大げさにします〜</small></header>
   <div id="percInfo" class="hidden"></div>
-  <div id="bubble" role="status" aria-live="polite">テーマと拍子とテンポを決めて、鼻歌をどうぞ。<small>2小節ぶんのカウントのあとに歌い始めます（イヤホンだとクリックが録音に入りません）</small></div>
+  <div id="bubble" role="status" aria-live="polite">テーマと拍子とテンポを決めて、鼻歌をどうぞ。<small>クリックが始まったら、いつでも歌い始めてOK（イヤホンだとクリックが録音に入りません）</small></div>
   <svg id="cond" viewBox="0 0 320 340" aria-label="鼻の指揮者">
     <!-- 指揮台 -->
     <path class="ink" d="M70 330 H250"/>
@@ -341,21 +341,20 @@ $('rec').onclick = async () => {
     if (await startMic('hum', 40000, handleAudio)) say('♪ 聴いてます…', '目を閉じて、鼻で味わっています（最長40秒）');
     return;
   }
-  // クリックあり：録音が始まったら、2小節ぶん空打ちしてから1拍目。クリックは録音中ずっと鳴らす
-  const bpb0 = S.meter || 4, nCount = 2 * bpb0;
-  const ok = await startMic('hum', 42000 + Math.round(nCount * 60000 / S.click.bpm), handleAudio, recT0 => {
+  /* クリックあり：「歌う」を押すとクリックが始まり、いつ歌い始めてもよい（弱起の歌・1拍遅れて入る歌もそのまま録れる）。
+     最初のクリック（高い音）が1小節目の頭。声を出す前の部分は、あとで自動で切る */
+  const bpb0 = S.meter || 4;
+  const ok = await startMic('hum', 50000, handleAudio, recT0 => {
     const c = ctx(), spb = 60 / S.click.bpm, first = c.currentTime + 0.35, bpb = bpb0;
     // 耳に届くクリックは、鳴らした時刻より出力の遅れの分だけ遅い（Bluetoothイヤホンだと0.2秒以上のことも）。歌はそれに合わせて遅れるので足しておく
     const outLat = (c.outputLatency || 0) + (c.baseLatency || 0);
-    S.pendingGrid = { bpm: S.click.bpm, bpb, down: first + nCount * spb + outLat, recT0 };
-    metroRun({ start: first, i0: -nCount, onClick: i => {
+    S.pendingGrid = { bpm: S.click.bpm, bpb, down: first + outLat, recT0 };
+    metroRun({ start: first, i0: 0, onClick: i => {
       if (S.mode !== 'recording') return;
-      if (i < 0) { const k = i + nCount, bar = Math.floor(k / bpb) + 1, beat = k % bpb + 1;
-        sayCount(String(beat), bar === 1 ? 'カウント 1小節目（もう1小節あります）' : 'カウント 2小節目。この後に歌い始めます'); }
-      else if (i === 0) say('♪ どうぞ！', 'クリックに合わせて歌ってください（最長40秒）');
+      sayCount(String(i % bpb + 1), 'いつでも歌い始めてOK（高いクリックが小節の頭）。歌い終わったら止める');
     } });
   });
-  if (ok) { $('tempoRow').classList.add('locked'); say('準備…', '2小節ぶんのカウントの後に歌い始めます'); }
+  if (ok) { $('tempoRow').classList.add('locked'); say('準備…', 'クリックが始まったら、いつでも歌い始めてOK'); }
 };
 $('percBtn').onclick = async () => {
   if (S.mode === 'recording') return stopRec();
@@ -387,6 +386,11 @@ $('file').onchange = async e => {
 /* ---------- 読み取り → 編曲 ---------- */
 /* 録音の頭と終わりの無音を切る。20ミリ秒ごとの音量が、一番大きい所の約1/30（−30dB）を
    0.06秒以上続けて超えた所を「音の始まり」とし、その0.15秒前から残す。終わりも同じ考えで0.4秒残す */
+function sliceBuf(c, buf, t) {   // 先頭 t 秒を切った音声
+  const s0 = Math.round(t * buf.sampleRate), out = c.createBuffer(buf.numberOfChannels, buf.length - s0, buf.sampleRate);
+  for (let k = 0; k < buf.numberOfChannels; k++) out.getChannelData(k).set(buf.getChannelData(k).subarray(s0));
+  return out;
+}
 function trimSilence(c, buf) {
   const sr = buf.sampleRate, W = Math.round(sr * 0.02), n = Math.floor(buf.length / W);
   if (n < 10) return { buf, cut: 0 };
@@ -420,9 +424,14 @@ async function handleAudio(ab, mime, rerun = false) {
       if (tr0.cut > 0 || tr0.buf !== S.humBuf) { S.humBuf = tr0.buf; if (S.grid) S.grid.t0 -= tr0.cut; }
     }
     await new Promise(r => setTimeout(r, 30));
-    const x = await Hana.toMono16k(S.humBuf);
-    const tr = Hana.pitchTrack(x);
+    let x = await Hana.toMono16k(S.humBuf);
+    let tr = Hana.pitchTrack(x);
     let notes = Hana.notesFromPitch(tr);
+    // 声の出だしより前（クリックだけ鳴っていた部分）を切る。スピーカーのクリックが入っていると、音量だけでは無音と判断できないため
+    if (notes.length >= 3 && notes[0].t0 > 1.2) {
+      const cut = notes[0].t0 - 0.5; S.humBuf = sliceBuf(c, S.humBuf, cut); if (S.grid) S.grid.t0 -= cut;
+      x = await Hana.toMono16k(S.humBuf); tr = Hana.pitchTrack(x); notes = Hana.notesFromPitch(tr);
+    }
     // 鼻歌の中に混ぜたボイパ（ドン・パン・ツ）を拾う。拾った打音と重なる短い音は、歌の音から外す
     let mixed = [], all = [];
     if (BEATBOX) try { all = await HanaPerc.analyze(S.humBuf, { pitch: tr, model: percModel() }); mixed = HanaPerc.fromHum(all); } catch (e) {}
