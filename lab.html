@@ -7,6 +7,10 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#141414);--ink:light-dark(#1b1b1b,#f2f2f2);--sub:light-dark(#6d6d6d,#a8a8a8);--line:light-dark(#e6e6e6,#2c2c2c);--acc:#e5525f;--ok:#2f9e6e;--fix:#e9a23b}
 *{box-sizing:border-box}
+/* スマホで長押ししたときのルーペ・文字選択・メニューを出さない（入力欄は除く） */
+html,body,button,canvas,svg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea,select{-webkit-user-select:text;user-select:text}
+
 body{margin:0;background:var(--bg);color:var(--ink);font:500 15px/1.5 system-ui,"Hiragino Sans",sans-serif;padding:12px 12px calc(24px + env(safe-area-inset-bottom))}
 h1{font-size:18px;margin:0}
 h1 small{display:block;font-size:12px;color:var(--sub);font-weight:600}
@@ -58,8 +62,6 @@ td{padding:2px 8px 2px 0}
   <button id="clickBtn" aria-pressed="true">クリック</button>
   <div class="seg" id="meterSeg"><button data-m="4" aria-pressed="true">4拍子</button><button data-m="3" aria-pressed="false">3拍子</button></div>
 </div>
-<div class="row"><span>歌う前に鳴らす和音</span><select id="refSel"><option value="">なし</option></select></div>
-<p class="note" id="refNote">最初の2小節の間に和音を鳴らします。その和音に合う高さで歌い始めてください（調がその和音の調に決まります）。</p>
 <div class="row" id="tempoRow"><span>テンポ <b id="bpmOut">100</b></span><input id="bpm" type="range" min="50" max="180" step="1" value="100" style="flex:1"></div>
 <div class="row">
   <button id="rec" class="main">● 歌う</button>
@@ -135,8 +137,7 @@ $('clickBtn').onclick = () => { S.click = !S.click; showSet(); saveSet(); };
 document.querySelectorAll('#meterSeg button').forEach(b => b.onclick = () => { S.meter = +b.dataset.m; showSet(); saveSet(); });
 $('bpm').oninput = () => { S.bpm = +$('bpm').value; showSet(); beep(ctx().currentTime + 0.02, true); };
 $('bpm').onchange = saveSet;
-(() => { const sel = $('refSel'); DO.forEach((nm, i) => { if (nm.includes('#')) return; const o = document.createElement('option'); o.value = i; o.textContent = nm + '（' + Hana.NAMES_S[i] + ' 長調）'; sel.append(o); });
-  sel.value = S.ref ?? ''; sel.onchange = () => { S.ref = sel.value; saveSet(); if (S.ref !== '') chord(ctx().currentTime + 0.05, +S.ref, 1.2); }; })();
+S.ref = '';   // 「歌う前に鳴らす和音」は分かりにくかったので外した（2026-12-05）
 showSet();
 
 /* ---------- 和音（基準の和音・調の聞き比べ） ---------- */
