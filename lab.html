@@ -66,7 +66,7 @@ td{padding:2px 8px 2px 0}
   <table id="summary"></table>
   <div class="row">
     <span>補正</span>
-    <div class="seg" id="amtSeg"><button data-a="0" aria-pressed="true">0（歌ったまま）</button><button data-a="0.5" aria-pressed="false">50</button><button data-a="1" aria-pressed="false">100</button></div>
+    <div class="seg" id="amtSeg"><button data-a="0" aria-pressed="false">0（歌ったまま）</button><button data-a="0.5" aria-pressed="true">50（おすすめ）</button><button data-a="1" aria-pressed="false">100</button></div>
   </div>
   <div class="row">
     <span>調</span><select id="keySel"></select>
@@ -105,7 +105,7 @@ td{padding:2px 8px 2px 0}
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const S = { ctx: null, click: true, meter: 4, bpm: 100, mode: 'idle', amt: 0, keyLock: null, fixes: {}, sel: -1, srcs: [] };
+const S = { ctx: null, click: true, meter: 4, bpm: 100, mode: 'idle', amt: 0.5, keyLock: null, fixes: {}, sel: -1, srcs: [] };
 window.__L = S;   // テスト用
 const DO = ['ド', 'ド#', 'レ', 'レ#', 'ミ', 'ファ', 'ファ#', 'ソ', 'ソ#', 'ラ', 'ラ#', 'シ'];
 const pc = m => ((m % 12) + 12) % 12;

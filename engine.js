@@ -271,24 +271,43 @@ const Hana = (() => {
     for (let i = 0; i < 12; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; }
     return n / Math.sqrt(da * db + 1e-9);
   }
+  /* 「どの7つの音（音階）で歌っているか」を、歌の高さのゆっくりしたずれも許しながら一番よく合うもので選ぶ（2026-12-05）。
+     音程が0.5〜1半音ふらつく歌い方でも、ずれを追いかけながら当てはめると、正しい音階が選ばれやすい（採譜ラボの直しで確認）。
+     結果：長調の主音（0〜11）。同じ音を使う短調の主音は ＋9 */
+  const famCache = new WeakMap();
+  function keyFamily(notes) {
+    if (notes.length < 8 || keyFamily.off) return null;
+    if (famCache.has(notes)) return famCache.get(notes);
+    const cp = notes.map(x => ({ t0: x.t0 ?? x.t, d0: x.d0 ?? x.d, pf0: x.pf0 ?? x.pf }));
+    // 短調は「導音」（主音の半音下）も音階に入れて比べる（短調の旋律でよく使うため）。家族は同じ音を使う長調の主音で表す
+    let best = null; for (let k = 0; k < 12; k++) for (const mode of ['major', 'minor']) { const c = retune(cp, { tonic: k, mode }, true); if (best === null || c < best.c) best = { k: mode === 'major' ? k : (k + 3) % 12, c }; }
+    famCache.set(notes, best.k); return best.k;
+  }
   function detectKey(notes, onlyMode = null) {     // onlyMode：長調だけ／短調だけで一番合う調を探す
-    // 音名の分布：半音の境目あたりで歌った音（例：ドとシのあいだ）は、両方の音名に分けて数える
-    const h = new Array(12).fill(0);
-    notes.forEach(x => {
-      const v = x.pf !== undefined ? x.pf : x.m, lo = Math.floor(v), f = v - lo, w = x.d * (0.5 + x.amp);
-      const wHi = clamp((f - 0.25) / 0.5, 0, 1);              // 端数0.25未満は下の音、0.75以上は上の音、その間は按分
-      h[pcOf(lo)] += w * (1 - wHi); h[pcOf(lo + 1)] += w * wHi;
-    });
-    // 歌い出しと歌い終わりの音は、主音であることが多い
-    if (notes.length) { const L = notes[notes.length - 1], F = notes[0]; h[pcOf(Math.round(L.pf ?? L.m))] += 0.6; h[pcOf(Math.round(F.pf ?? F.m))] += 0.3; }
+    const fam = keyFamily(notes);
+    /* 歌い手の全体の基準の高さ（ピアノの音からのずれ）も一緒に探す（2026-12-05）。
+       全体に0.4半音低く歌う人だと、そのまま数えると半音下の調に読んでしまうため。−0.45〜＋0.45半音を試し、調が一番よく合うずれを選ぶ */
+    const offs = detectKey.noOffset ? [0] : [-0.45, -0.4, -0.35, -0.3, -0.25, -0.2, -0.15, -0.1, -0.05, 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45];
     let best = { s: -9 };
-    for (let k = 0; k < 12; k++) for (const [mode, prof] of [['major', MAJ], ['minor', MIN]]) {
-      if (onlyMode && mode !== onlyMode) continue;
-      // Krumhansl の調の型との相関 ＋ 調の音に入る割合（短いメロディでは相関だけだと、主音の近い別の調と取り違えやすい）
-      const sc = (mode === 'major' ? [0, 2, 4, 5, 7, 9, 11] : [0, 2, 3, 5, 7, 8, 10, 11]).map(i => (i + k) % 12);
-      const tot = h.reduce((a, b) => a + b, 0) || 1, inS = sc.reduce((a, pc) => a + h[pc], 0) / tot;
-      const s = corr(h, prof.map((_, i) => prof[(i - k + 12) % 12])) + 2 * inS;
-      if (s > best.s) best = { s, tonic: k, mode };
+    for (const g of offs) {
+      // 音名の分布：半音の境目あたりで歌った音（例：ドとシのあいだ）は、両方の音名に分けて数える
+      const h = new Array(12).fill(0);
+      notes.forEach(x => {
+        const v = (x.pf !== undefined ? x.pf : x.m) - g, lo = Math.floor(v), f = v - lo, w = x.d * (0.5 + x.amp);
+        const wHi = clamp((f - 0.25) / 0.5, 0, 1);              // 端数0.25未満は下の音、0.75以上は上の音、その間は按分
+        h[pcOf(lo)] += w * (1 - wHi); h[pcOf(lo + 1)] += w * wHi;
+      });
+      // 歌い出しと歌い終わりの音は、主音であることが多い
+      if (notes.length) { const L = notes[notes.length - 1], F = notes[0]; h[pcOf(Math.round((L.pf ?? L.m) - g))] += 0.6; h[pcOf(Math.round((F.pf ?? F.m) - g))] += 0.3; }
+      for (let k = 0; k < 12; k++) for (const [mode, prof] of [['major', MAJ], ['minor', MIN]]) {
+        if (onlyMode && mode !== onlyMode) continue;
+        if (fam !== null && k !== (mode === 'major' ? fam : (fam + 9) % 12)) continue;   // 音階の仲間の中で、長調か短調かを選ぶ
+        // Krumhansl の調の型との相関 ＋ 調の音に入る割合（短いメロディでは相関だけだと、主音の近い別の調と取り違えやすい）
+        const sc = (mode === 'major' ? [0, 2, 4, 5, 7, 9, 11] : [0, 2, 3, 5, 7, 8, 10, 11]).map(i => (i + k) % 12);
+        const tot = h.reduce((a, b) => a + b, 0) || 1, inS = sc.reduce((a, pc) => a + h[pc], 0) / tot;
+        const s = corr(h, prof.map((_, i) => prof[(i - k + 12) % 12])) + 2 * inS - (detectKey.offPen ?? 0.6) * g * g;
+        if (s > best.s) best = { s, tonic: k, mode, off: g };
+      }
     }
     return best;
   }
@@ -413,20 +432,22 @@ const Hana = (() => {
   /* 調を手がかりに、歌の高さのゆっくりしたずれを追いかける。ずれの量（−1.5〜＋1.5半音）を音ごとに少しずつしか変わらないものとして、
      「前後4秒の音が調の音に一番よく乗るずれ」を、全体でなめらかにつながるように選ぶ（動的計画法）。
      半音の格子からの端数だけを見る方法では、半音以上ずれていく歌（伴奏なしでは誰でも起きる）を追えないため */
-  function retune(notes, key) {
-    if (notes.length < 8 || retune.off) return;
+  function retune(notes, key, costOnly = false) {
+    if (notes.length < 8 || (retune.off && !costOnly)) return null;
     const sc = scaleOf(key); if (key.mode === 'minor') sc.push((key.tonic + 11) % 12);
     const dist = v => { let b = 9; for (let k = Math.floor(v) - 1; k <= Math.floor(v) + 2; k++) if (sc.includes(pcOf(k))) b = Math.min(b, Math.abs(v - k)); return b; };
     const D = []; for (let d = -1.5; d <= 1.5001; d += 0.05) D.push(+d.toFixed(2));
     const RT = { lam: 12, w: 8, pr: 0.15 };
     const n = notes.length, cost = [], back = [];
-    const em = (i, d) => { let s1 = 0, w = 0; notes.forEach(y => { const dt = Math.abs(y.t0 - notes[i].t0); if (dt > 4) return; const ww = y.d0 * Math.exp(-dt / 3); s1 += ww * Math.min(0.5, dist(y.pf0 - d)) ** 2; w += ww; }); return s1 / w * RT.w + RT.pr * d * d; };
+    const near = notes.map(x => notes.filter(y => Math.abs(y.t0 - x.t0) <= 4));
+    const em = (i, d) => { let s1 = 0, w = 0; near[i].forEach(y => { const dt = Math.abs(y.t0 - notes[i].t0); if (dt > 4) return; const ww = y.d0 * Math.exp(-dt / 3); s1 += ww * Math.min(0.5, dist(y.pf0 - d)) ** 2; w += ww; }); return s1 / w * RT.w + RT.pr * d * d; };
     cost[0] = D.map(d => em(0, d)); back[0] = D.map(() => -1);
     for (let i = 1; i < n; i++) {
       const dt = Math.max(0.1, notes[i].t0 - notes[i - 1].t0), lam = RT.lam / dt;
       cost[i] = []; back[i] = [];
       D.forEach((d, k) => { let b = Infinity, bj = 0; D.forEach((p, j) => { const v = cost[i - 1][j] + lam * (d - p) ** 2; if (v < b) { b = v; bj = j; } }); cost[i][k] = b + em(i, d); back[i][k] = bj; });
     }
+    if (costOnly) return Math.min(...cost[n - 1]);
     let k = cost[n - 1].indexOf(Math.min(...cost[n - 1]));
     for (let i = n - 1; i >= 0; i--) { const d = D[k]; notes[i].pf = notes[i].pf0 - d; notes[i].raw = Math.round(notes[i].pf); notes[i].drift = d; k = back[i][k]; }
   }
@@ -1826,6 +1847,6 @@ const Hana = (() => {
   function removePercNotes(notes, hits) {
     return notes.filter(x => !hits.some(h => Math.abs(x.t0 - h.t) < 0.08 && x.d0 < 0.24));
   }
-  return { setChipOnly: o => { chipPlay.only = o; }, chipify, retune, measureRide, deepRead, removePercNotes, structure, similarity, phrases, arrangeDrumsOnly, KITS, loopPattern, applyCorrection, toMono16k, pitchTrack, notesFromPitch, envelope, detectKey, correct, harmonize, chordLabel, arrange, notate, measures, spell,
+  return { keyFamily, setChipOnly: o => { chipPlay.only = o; }, chipify, retune, measureRide, deepRead, removePercNotes, structure, similarity, phrases, arrangeDrumsOnly, KITS, loopPattern, applyCorrection, toMono16k, pitchTrack, notesFromPitch, envelope, detectKey, correct, harmonize, chordLabel, arrange, notate, measures, spell,
     loadMap, preload, schedule, renderOffline, wavBlob, midiBlob, musicXml, fitOctave, FIFTHS, NAMES_S, NAMES_F, scaleOf, isLoaded: () => !!MAP };
 })();
